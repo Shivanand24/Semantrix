@@ -24,6 +24,8 @@ from app.schemas import (
     IngestRecordResponse,
     LifecycleActionOut,
     LLMCallOut,
+    ManualMergeRequest,
+    MergeSuggestionOut,
     RecordDetailResponse,
     RecordOut,
     ResetDemoResponse,
@@ -299,11 +301,65 @@ def get_cluster_detail(cluster_id: str, request: Request) -> ClusterDetailRespon
             select(LLMCall).where(LLMCall.candidate_cluster_id == cluster_id).order_by(desc(LLMCall.id))
         ).all()
 
+    suggested = request.app.state.clusterer.suggest_merge_candidates(cluster_id, limit=3)
+
     return ClusterDetailResponse(
         cluster=_cluster_to_out(cluster),
         members=[_record_to_out(m) for m in members],
         events=[_event_to_out(ev) for ev in events],
         llm_calls=[_llm_to_out(call) for call in llm_calls],
+        suggested_merges=[MergeSuggestionOut(**item) for item in suggested],
+    )
+
+
+@router.post("/clusters/{cluster_id}/merge", response_model=LifecycleActionOut)
+async def merge_cluster_manual(
+    cluster_id: str,
+    payload: ManualMergeRequest,
+    request: Request,
+) -> LifecycleActionOut:
+    """Human-in-the-loop override: merge `cluster_id` into `payload.target_cluster_id`."""
+    app_state = request.app.state
+
+    def _run():
+        with app_state.ingest_lock:
+            return app_state.clusterer.manual_merge(
+                source_cluster_id=cluster_id,
+                target_cluster_id=payload.target_cluster_id,
+            )
+
+    try:
+        res = await asyncio.to_thread(_run)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return LifecycleActionOut(
+        merged_into_cluster_id=res.merged_into_cluster_id,
+        retired_merged_cluster_id=res.retired_merged_cluster_id,
+    )
+
+
+@router.post("/clusters/{cluster_id}/split", response_model=LifecycleActionOut)
+async def split_cluster_manual(cluster_id: str, request: Request) -> LifecycleActionOut:
+    """Human-in-the-loop override: split an active cluster into two child clusters."""
+    app_state = request.app.state
+
+    def _run():
+        with app_state.ingest_lock:
+            return app_state.clusterer.manual_split(cluster_id, embedder=app_state.embedder)
+
+    try:
+        res = await asyncio.to_thread(_run)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return LifecycleActionOut(
+        split_origin_cluster_id=res.split_origin_cluster_id,
+        split_child_ids=list(res.split_child_ids) if res.split_child_ids else None,
     )
 
 

@@ -420,6 +420,83 @@ class IncrementalClusteringEngine:
             self._sync_centroid_index_after_lifecycle(session, action)
             return action
 
+    def suggest_merge_candidates(self, cluster_id: str, limit: int = 3) -> list[dict]:
+        """Return system-suggested nearest merge candidate clusters for human-in-the-loop review."""
+        with self.session_factory() as session:
+            cluster = session.get(Cluster, cluster_id)
+            if cluster is None or cluster.status != "active" or not cluster.centroid_json:
+                return []
+            c_vec = l2_normalize(np.array(json.loads(cluster.centroid_json), dtype=np.float32))
+            hits = self.centroid_index.search(c_vec, limit=limit, exclude_cluster_id=cluster_id)
+            suggestions: list[dict] = []
+            for h in hits:
+                cand = session.get(Cluster, h.item_id)
+                if cand is None or cand.status != "active":
+                    continue
+                suggestions.append(
+                    {
+                        "cluster_id": cand.id,
+                        "label": cand.label,
+                        "size": cand.size,
+                        "similarity": round(float(h.score), 4),
+                        "recommended": float(h.score) >= self.lifecycle_manager.config.merge_similarity_threshold,
+                    }
+                )
+            return suggestions
+
+    def manual_merge(self, source_cluster_id: str, target_cluster_id: str) -> LifecycleActionResult:
+        """Human-in-the-loop override: merge `source_cluster_id` into `target_cluster_id`."""
+        if source_cluster_id == target_cluster_id:
+            raise ValueError("Cannot merge a cluster into itself")
+        with self.session_factory() as session:
+            target = session.get(Cluster, target_cluster_id)
+            source = session.get(Cluster, source_cluster_id)
+            if target is None or source is None:
+                raise LookupError("One or both clusters not found")
+            if target.status != "active" or source.status != "active":
+                raise ValueError("Both clusters must be active to merge")
+            self._hydrate_cluster_vectors(session, target.id)
+            self._hydrate_cluster_vectors(session, source.id)
+            survivor_id, retired_id, _c, _sz, _lbl = self.lifecycle_manager.force_merge(
+                session, survivor=target, retired=source, vectors_by_id=self._member_vectors
+            )
+            action = LifecycleActionResult(
+                merged_into_cluster_id=survivor_id,
+                retired_merged_cluster_id=retired_id,
+            )
+            session.commit()
+            self._sync_centroid_index_after_lifecycle(session, action)
+            return action
+
+    def manual_split(self, cluster_id: str, embedder=None) -> LifecycleActionResult:
+        """Human-in-the-loop override: split an active cluster (>= 2 members) via 2-means."""
+        with self.session_factory() as session:
+            cluster = session.get(Cluster, cluster_id)
+            if cluster is None:
+                raise LookupError(f"Cluster '{cluster_id}' not found")
+            if cluster.status != "active":
+                raise ValueError("Only active clusters can be split")
+            members = session.query(Record).filter(Record.cluster_id == cluster_id).all()
+            if len(members) < 2:
+                raise ValueError("Cluster must have at least 2 members to split")
+            self._hydrate_cluster_vectors(session, cluster_id)
+            missing = [m for m in members if m.id not in self._member_vectors]
+            if missing and embedder is not None:
+                vecs = embedder.embed_texts([m.clean_text for m in missing], batch_size=32)
+                for m, v in zip(missing, vecs, strict=True):
+                    self._member_vectors[m.id] = l2_normalize(v)
+            split_res = self.lifecycle_manager.force_split(session, cluster, self._member_vectors)
+            if split_res is None:
+                raise ValueError("Unable to split cluster (missing vectors or non-separable members)")
+            origin_id, (child_a, child_b) = split_res
+            action = LifecycleActionResult(
+                split_origin_cluster_id=origin_id,
+                split_child_ids=(child_a[0], child_b[0]),
+            )
+            session.commit()
+            self._sync_centroid_index_after_lifecycle(session, action)
+            return action
+
     def _assign_to_existing_cluster(
         self,
         session: Session,

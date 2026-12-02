@@ -120,11 +120,24 @@ class LLMCallOut(BaseModel):
     created_at: datetime
 
 
+class MergeSuggestionOut(BaseModel):
+    cluster_id: str
+    label: str | None = None
+    size: int
+    similarity: float
+    recommended: bool
+
+
+class ManualMergeRequest(BaseModel):
+    target_cluster_id: str = Field(..., min_length=1, max_length=64)
+
+
 class ClusterDetailResponse(BaseModel):
     cluster: ClusterSummaryOut
     members: list[RecordOut]
     events: list[ClusterEventOut]
     llm_calls: list[LLMCallOut]
+    suggested_merges: list[MergeSuggestionOut] = Field(default_factory=list)
 
 
 class RecordDetailResponse(BaseModel):

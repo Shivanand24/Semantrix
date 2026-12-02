@@ -67,11 +67,20 @@ export interface LLMCallItem {
   created_at: string;
 }
 
+export interface MergeSuggestion {
+  cluster_id: string;
+  label: string | null;
+  size: number;
+  similarity: number;
+  recommended: boolean;
+}
+
 export interface ClusterDetailResponse {
   cluster: ClusterSummary;
   members: RecordItem[];
   events: ClusterEventItem[];
   llm_calls: LLMCallItem[];
+  suggested_merges: MergeSuggestion[];
 }
 
 export interface SystemStats {
@@ -227,6 +236,23 @@ export function summarizeCluster(clusterId: string) {
     `/api/v1/clusters/${encodeURIComponent(clusterId)}/summarize`,
     { method: "POST" },
     30000
+  );
+}
+
+export function manualMergeCluster(sourceClusterId: string, targetClusterId: string) {
+  return apiFetch<LifecycleActionOut>(
+    `/api/v1/clusters/${encodeURIComponent(sourceClusterId)}/merge`,
+    {
+      method: "POST",
+      body: JSON.stringify({ target_cluster_id: targetClusterId }),
+    }
+  );
+}
+
+export function manualSplitCluster(clusterId: string) {
+  return apiFetch<LifecycleActionOut>(
+    `/api/v1/clusters/${encodeURIComponent(clusterId)}/split`,
+    { method: "POST" }
   );
 }
 

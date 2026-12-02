@@ -66,3 +66,9 @@
 - Added `backend/Dockerfile` (`809 MB` ONNX-only image), `backend/.dockerignore`, and updated `docker-compose.yml` with persistent volumes (`qdrant_data`, `semantrix_db`, `fastembed_cache`).
 - Implemented `semantrix_core/recovery.py`, `scripts/rebuild_qdrant.py`, automatic empty-Qdrant centroid hydration in `app/main.py`, and `tests/test_phase9_recovery.py` (`25/25` tests passing).
 - Verified `docker compose down && docker compose up -d` persistence and `scripts/rebuild_qdrant.py` execution inside the running stack, and wrote `RUNBOOK.md` + ADR-017 in `DECISIONS.md`.
+
+## Phase 10 — CI/CD, Human-in-the-Loop Controls & Interview Prep (2026-12-02)
+- Added GitHub Actions CI pipeline (`.github/workflows/ci.yml`) running `pytest -v`, automated held-out ML regression gating (`backend/scripts/check_eval_regression.py` verifying baseline `F1=0.7265 >= 0.70`, `P=0.7120 >= 0.68`, `R=0.7417 >= 0.70` and `0` eval/dev overlap), and `frontend` `npm ci && npm run build`.
+- Implemented Human-in-the-Loop cluster admin controls across `semantrix_core/lifecycle.py` (`force_merge`, `force_split`), `semantrix_core/clustering.py` (`suggest_merge_candidates`, `manual_merge`, `manual_split`), FastAPI (`GET /api/v1/clusters/{id}` `suggested_merges`, `POST /api/v1/clusters/{id}/merge`, `POST /api/v1/clusters/{id}/split`), and the `/clusters/[id]` Next.js detail page.
+- Verified with `tests/test_phase10_admin.py` (`26/26` backend tests passing) and `frontend` `npm run build`.
+- Created `INTERVIEW_PREP.md` with finalized resume bullets and metric-grounded system-design talking points.

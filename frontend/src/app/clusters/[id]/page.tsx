@@ -1,20 +1,27 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft, GitMerge, Scissors, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { EvidenceViewer } from "@/components/EvidenceViewer";
 import { ErrorBanner, LoadingCard } from "@/components/QueryState";
-import { fetchClusterDetail, summarizeCluster } from "@/lib/api";
+import {
+  fetchClusterDetail,
+  manualMergeCluster,
+  manualSplitCluster,
+  summarizeCluster,
+} from "@/lib/api";
 
 export default function ClusterDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const clusterId = decodeURIComponent(params.id);
   const queryClient = useQueryClient();
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [customTargetId, setCustomTargetId] = useState("");
 
   const detailQuery = useQuery({
     queryKey: ["cluster-detail", clusterId],
@@ -26,6 +33,32 @@ export default function ClusterDetailPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["cluster-detail", clusterId] });
       queryClient.invalidateQueries({ queryKey: ["clusters"] });
+    },
+  });
+
+  const mergeMutation = useMutation({
+    mutationFn: (targetId: string) => manualMergeCluster(clusterId, targetId),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["clusters"] });
+      queryClient.invalidateQueries({ queryKey: ["system-stats"] });
+      if (res.merged_into_cluster_id) {
+        router.push(`/clusters/${encodeURIComponent(res.merged_into_cluster_id)}`);
+      } else {
+        queryClient.invalidateQueries({ queryKey: ["cluster-detail", clusterId] });
+      }
+    },
+  });
+
+  const splitMutation = useMutation({
+    mutationFn: () => manualSplitCluster(clusterId),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["clusters"] });
+      queryClient.invalidateQueries({ queryKey: ["system-stats"] });
+      if (res.split_child_ids && res.split_child_ids.length > 0) {
+        router.push(`/clusters/${encodeURIComponent(res.split_child_ids[0])}`);
+      } else {
+        queryClient.invalidateQueries({ queryKey: ["cluster-detail", clusterId] });
+      }
     },
   });
 
@@ -49,7 +82,7 @@ export default function ClusterDetailPage() {
     );
   }
 
-  const { cluster, members, events, llm_calls } = detailQuery.data;
+  const { cluster, members, events, llm_calls, suggested_merges } = detailQuery.data;
   const medoid = members.find((m) => m.id === cluster.medoid_record_id) ?? members[0] ?? null;
   const defaultMember = members.find((m) => m.id !== medoid?.id) ?? members[0] ?? null;
   const activeMember = members.find((m) => m.id === selectedMemberId) ?? defaultMember;
@@ -97,6 +130,95 @@ export default function ClusterDetailPage() {
           </div>
         )}
       </section>
+
+      {/* Human-in-the-Loop Admin Controls */}
+      {cluster.status === "active" && (
+        <section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-base font-semibold">Human-in-the-Loop Controls</h2>
+              <p className="text-xs text-slate-400">
+                Review nearest centroid suggestions or manually override cluster boundaries (logged in `cluster_events`).
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={splitMutation.isPending || cluster.size < 2}
+              onClick={() => splitMutation.mutate()}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/25 disabled:opacity-40"
+            >
+              <Scissors className="h-3.5 w-3.5" />
+              {splitMutation.isPending ? "Splitting..." : "Manual 2-Means Split"}
+            </button>
+          </div>
+
+          {suggested_merges.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-slate-300">System Merge Candidates (Nearest Centroids):</p>
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+                {suggested_merges.map((cand) => (
+                  <div
+                    key={cand.cluster_id}
+                    className="flex flex-col justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-slate-400">{cand.cluster_id}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-mono text-[10px] ${
+                            cand.recommended
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : "bg-slate-800 text-slate-300"
+                          }`}
+                        >
+                          cos={cand.similarity.toFixed(3)}
+                        </span>
+                      </div>
+                      <p className="line-clamp-2 font-medium text-slate-200">{cand.label || "(Unlabeled)"}</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={mergeMutation.isPending}
+                      onClick={() => mergeMutation.mutate(cand.cluster_id)}
+                      className="inline-flex items-center justify-center gap-1 rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:bg-sky-500/20 disabled:opacity-40"
+                    >
+                      <GitMerge className="h-3 w-3" />
+                      Merge Into This
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (customTargetId.trim()) mergeMutation.mutate(customTargetId.trim());
+            }}
+            className="flex flex-wrap items-center gap-2 pt-1"
+          >
+            <input
+              type="text"
+              value={customTargetId}
+              onChange={(e) => setCustomTargetId(e.target.value)}
+              placeholder="Or enter target cluster ID (e.g. cl_...)"
+              className="w-64 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500"
+            />
+            <button
+              type="submit"
+              disabled={mergeMutation.isPending || !customTargetId.trim()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-500/25 disabled:opacity-40"
+            >
+              <GitMerge className="h-3.5 w-3.5" />
+              {mergeMutation.isPending ? "Merging..." : "Merge Into Target"}
+            </button>
+          </form>
+
+          {mergeMutation.isError && <ErrorBanner title="Manual merge failed" error={mergeMutation.error} />}
+          {splitMutation.isError && <ErrorBanner title="Manual split failed" error={splitMutation.error} />}
+        </section>
+      )}
 
       {/* Side-by-Side Evidence Viewer */}
       <EvidenceViewer medoid={medoid} selectedMember={activeMember} llmCall={matchingLlm} />

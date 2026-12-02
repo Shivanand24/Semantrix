@@ -175,6 +175,44 @@ class ClusterLifecycleManager:
         else:
             survivor, retired = other, cluster
 
+        return self._execute_merge(
+            session=session,
+            survivor=survivor,
+            retired=retired,
+            similarity=float(best.score),
+            vectors_by_id=vectors_by_id,
+            reason_prefix="Merged",
+        )
+
+    def force_merge(
+        self,
+        session: Session,
+        survivor: Cluster,
+        retired: Cluster,
+        vectors_by_id: dict[str, np.ndarray],
+    ) -> tuple[str, str, np.ndarray, int, str | None]:
+        """Human-in-the-loop manual merge of `retired` into `survivor`."""
+        c_surv = l2_normalize(np.array(json.loads(survivor.centroid_json or "[]"), dtype=np.float32))
+        c_ret = l2_normalize(np.array(json.loads(retired.centroid_json or "[]"), dtype=np.float32))
+        sim = float(np.dot(c_surv, c_ret))
+        return self._execute_merge(
+            session=session,
+            survivor=survivor,
+            retired=retired,
+            similarity=sim,
+            vectors_by_id=vectors_by_id,
+            reason_prefix="Manual admin merge:",
+        )
+
+    def _execute_merge(
+        self,
+        session: Session,
+        survivor: Cluster,
+        retired: Cluster,
+        similarity: float,
+        vectors_by_id: dict[str, np.ndarray],
+        reason_prefix: str,
+    ) -> tuple[str, str, np.ndarray, int, str | None]:
         c_surv = np.array(json.loads(survivor.centroid_json or "[]"), dtype=np.float32)
         c_ret = np.array(json.loads(retired.centroid_json or "[]"), dtype=np.float32)
         new_size = survivor.size + retired.size
@@ -189,7 +227,7 @@ class ClusterLifecycleManager:
         sims = [
             float(np.dot(vectors_by_id[m.id], new_centroid))
             if m.id in vectors_by_id
-            else float(m.similarity_score or best.score)
+            else float(m.similarity_score or similarity)
             for m in all_members
         ]
         new_conf = compute_cluster_confidence(sims, [m.assignment_method or "" for m in all_members])
@@ -207,19 +245,20 @@ class ClusterLifecycleManager:
         evidence = {
             "survivor_cluster_id": survivor.id,
             "retired_cluster_id": retired.id,
-            "centroid_similarity": round(float(best.score), 4),
+            "centroid_similarity": round(similarity, 4),
             "merge_threshold": self.config.merge_similarity_threshold,
             "moved_records": len(retired_records),
             "new_size": survivor.size,
             "new_confidence": new_conf,
+            "manual_override": reason_prefix.startswith("Manual"),
         }
         session.add(
             ClusterEvent(
                 cluster_id=survivor.id,
                 event_type="cluster_merged",
                 reason=(
-                    f"Merged cluster {retired.id} into {survivor.id} "
-                    f"(centroid_similarity={best.score:.4f} >= {self.config.merge_similarity_threshold})"
+                    f"{reason_prefix} cluster {retired.id} into {survivor.id} "
+                    f"(centroid_similarity={similarity:.4f})"
                 ),
                 evidence_json=json.dumps(evidence),
             )
@@ -228,7 +267,7 @@ class ClusterLifecycleManager:
             ClusterEvent(
                 cluster_id=retired.id,
                 event_type="cluster_retired_merged",
-                reason=f"Retired into survivor cluster {survivor.id} (centroid_similarity={best.score:.4f})",
+                reason=f"Retired into survivor cluster {survivor.id} (centroid_similarity={similarity:.4f})",
                 evidence_json=json.dumps(evidence),
             )
         )
@@ -271,6 +310,68 @@ class ClusterLifecycleManager:
         if child_centroid_sim > max_allowed_child_sim:
             return None
 
+        return self._execute_split(
+            session=session,
+            cluster=cluster,
+            left_members=left_members,
+            right_members=right_members,
+            c_left=c_left,
+            c_right=c_right,
+            mean_dist=mean_dist,
+            min_sim=min_sim,
+            child_centroid_sim=child_centroid_sim,
+            vectors_by_id=vectors_by_id,
+            reason_prefix="Split",
+        )
+
+    def force_split(
+        self,
+        session: Session,
+        cluster: Cluster,
+        vectors_by_id: dict[str, np.ndarray],
+    ) -> tuple[str, tuple[tuple[str, np.ndarray, int, str | None], tuple[str, np.ndarray, int, str | None]]] | None:
+        """Human-in-the-loop manual split of an active cluster with >= 2 members via spherical 2-means."""
+        members = session.query(Record).filter(Record.cluster_id == cluster.id).all()
+        if cluster.status != "active" or len(members) < 2 or any(m.id not in vectors_by_id for m in members):
+            return None
+
+        mat = np.vstack([vectors_by_id[m.id] for m in members])
+        centroid = l2_normalize(np.array(json.loads(cluster.centroid_json or "[]"), dtype=np.float32))
+        mean_dist, min_sim = compute_cluster_dispersion(mat, centroid)
+        mask_left, mask_right, c_left, c_right = bisect_vectors_2means(mat)
+        left_members = [m for m, keep in zip(members, mask_left, strict=True) if keep]
+        right_members = [m for m, keep in zip(members, mask_right, strict=True) if keep]
+        if not left_members or not right_members:
+            return None
+
+        return self._execute_split(
+            session=session,
+            cluster=cluster,
+            left_members=left_members,
+            right_members=right_members,
+            c_left=c_left,
+            c_right=c_right,
+            mean_dist=mean_dist,
+            min_sim=min_sim,
+            child_centroid_sim=float(np.dot(c_left, c_right)),
+            vectors_by_id=vectors_by_id,
+            reason_prefix="Manual admin split:",
+        )
+
+    def _execute_split(
+        self,
+        session: Session,
+        cluster: Cluster,
+        left_members: list[Record],
+        right_members: list[Record],
+        c_left: np.ndarray,
+        c_right: np.ndarray,
+        mean_dist: float,
+        min_sim: float,
+        child_centroid_sim: float,
+        vectors_by_id: dict[str, np.ndarray],
+        reason_prefix: str,
+    ) -> tuple[str, tuple[tuple[str, np.ndarray, int, str | None], tuple[str, np.ndarray, int, str | None]]]:
         children_meta: list[tuple[str, np.ndarray, int, str | None]] = []
         created_ids: list[str] = []
 
@@ -299,13 +400,13 @@ class ClusterLifecycleManager:
 
             children_meta.append((child_id, sub_centroid, len(sub_members), child_cluster.label))
 
-        # Invariant check: zero orphaned records
-        assert sum(len(x) for x in (left_members, right_members)) == len(members)
+        assert sum(len(x) for x in (left_members, right_members)) == cluster.size
 
         origin_id = cluster.id
         cluster.status = "split"
         cluster.size = 0
 
+        max_allowed_child_sim = self.config.merge_similarity_threshold - self.config.hysteresis_margin
         evidence = {
             "origin_cluster_id": origin_id,
             "child_cluster_ids": created_ids,
@@ -314,14 +415,15 @@ class ClusterLifecycleManager:
             "min_member_similarity": round(min_sim, 4),
             "child_centroid_similarity": round(child_centroid_sim, 4),
             "hysteresis_ceiling": round(max_allowed_child_sim, 4),
+            "manual_override": reason_prefix.startswith("Manual"),
         }
         session.add(
             ClusterEvent(
                 cluster_id=origin_id,
                 event_type="cluster_split",
                 reason=(
-                    f"Split cluster {origin_id} into {created_ids[0]} ({len(left_members)}) & "
-                    f"{created_ids[1]} ({len(right_members)}) due to dispersion "
+                    f"{reason_prefix} cluster {origin_id} into {created_ids[0]} ({len(left_members)}) & "
+                    f"{created_ids[1]} ({len(right_members)}) "
                     f"(mean_dist={mean_dist:.4f}, min_sim={min_sim:.4f}, child_sim={child_centroid_sim:.4f})"
                 ),
                 evidence_json=json.dumps(evidence),
