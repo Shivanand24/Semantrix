@@ -89,3 +89,26 @@
 - **Reasons:** Keeps full CPU embedding + Qdrant indexing under 5 minutes and keeps vector storage lightweight for free-tier Phase 9 hosting while retaining every duplicate relationship in the dump.
 - **Trade-offs Accepted:** Background density of non-duplicate distractor posts is ~1/6th of the raw 63k corpus (documented explicitly; full 63k indexing remains a simple config flag change).
 - **Alternatives Rejected:** Tuning thresholds on `eval_set_v1.json` (data leakage); spending ~30 min embedding all 63,423 records synchronously on CPU before testing clustering logic.
+
+
+---
+
+## ADR-009: Centroid Update Strategy (`running_mean` + Explicit L2 Re-Normalization)
+- **Date:** 2026-12-02
+- **Phase:** Phase 3
+- **Context:** Incremental clustering updates a cluster centroid whenever a new record is assigned. Without L2 re-normalization, the running mean of unit vectors shrinks in norm and distorts cosine comparisons; additionally, `running_mean` vs `decay_weighted` (EMA) trade off stability vs drift responsiveness.
+- **Decision:** Use **`running_mean` (`(c * n + v) / (n + 1)`) followed by explicit L2 re-normalization (`l2_normalize`) after every update**.
+- **Reasons:** Across the full `dev_set_v1.json` chronological sweep (`eval/phase3_results.json`), `running_mean` consistently outperformed `decay_weighted` (`alpha=0.20`) in dev F1 (`0.6820` vs `0.6476` at peak). Under strict duplicate-equivalence, a duplicate cluster represents a fixed question rather than a drifting stream, so weighting recent arrivals too heavily lets noisy phrasings pull the centroid away from earlier members.
+- **Trade-offs Accepted:** Large clusters (`max=253` on broad FAQ hubs) accumulate inertia and resist drifting with new terminology; mitigated in Phase 5 via variance-based cluster splitting.
+- **Alternatives Rejected:** Decay-weighted EMA (`alpha=0.20`, lower dev F1 across thresholds); unnormalized running mean (distorts cosine norms).
+
+---
+
+## ADR-010: Assign / Ambiguous / New-Cluster Thresholds (`high=0.46`, `low=0.32`)
+- **Date:** 2026-12-02
+- **Phase:** Phase 3
+- **Context:** Incremental clustering routes incoming records into confident assignment (`sim >= high`), LLM adjudication (`low <= sim < high`), or new cluster (`sim < low`).
+- **Decision:** Set `high_threshold = 0.46` and `low_threshold = 0.32` based strictly on `dev_set_v1.json` sweeps (`F1=0.6820`, `P=0.7629`, `R=0.6167`), conservatively spawning new clusters for ambiguous records in Phase 3 until Phase 4 wires up `LLMAdjudicator`.
+- **Reasons:** `high=0.46` maximized dev F1 (`0.6820`) while keeping hard-negative FPR low (`0.2556` dev, `0.3444` held-out vs Phase 2's `0.4000`). Setting `low=0.32` keeps the ambiguous band at **`13.84%`** (`1,384` of `10,000` records), giving Phase 4 a cost-bounded escalation budget (under 15% of traffic) to recover the recall gap (`0.5583` → Phase 4 target) without blowing LLM spend.
+- **Trade-offs Accepted:** Clustering-only held-out Recall (`0.5583`) is lower than Phase 2's flat detector (`0.7417`) because ambiguous records spawn conservatively prior to Phase 4 LLM adjudication and multi-record hubs shift centroids slightly.
+- **Alternatives Rejected:** Assigning ambiguous records blindly without LLM review (spikes false positives on hard negatives); widening `low` below `0.30` (escalates too much of the stream to LLM).

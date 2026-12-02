@@ -50,8 +50,30 @@ Every Stack Exchange question (`PostTypeId="1"` only; answers `PostTypeId="2"` a
   - `semantrix_records`: 384d Cosine collection storing deterministic UUIDv5 point IDs (`uuid5(NAMESPACE_DNS, "semantrix:record:{id}")`) with minimal payloads (`record_id`, `title`, `creation_date`).
   - Local vector cache (`data/processed/embeddings_minilm_10k.npz`, gitignored) stores `(ids, vectors)` for fast Phase 3–5 chronological replay and deterministic Qdrant reconstruction.
 
-## 4. Incremental Clustering Algorithm
-*To be filled in Phase 3.*
+## 4. Incremental Clustering Algorithm (Phase 3)
+
+### Decision Path (Protocol: Strict Duplicate-Equivalence)
+```
+Incoming Record r (unit vector v)
+  │
+  ├─► Already in SQLite `records`? ──► YES ──► Return existing assignment (idempotent no-op)
+  │
+  ▼ NO
+Query top-k (k=3) nearest centroids in Qdrant (`semantrix_centroids`)
+  │
+  ├─► top_sim >= 0.46 (high_threshold) ──► Assign to top-1 cluster C (`centroid_direct`)
+  │                                         Update centroid: running_mean + l2_normalize
+  │                                         Recompute medoid (`get_cluster_representatives`)
+  │                                         Log `record_assigned` event in SQLite + upsert Qdrant
+  │
+  ├─► 0.32 <= top_sim < 0.46 (ambiguous) ─► Phase 3: spawn conservative cluster + log `ambiguous_flagged`
+  │                                         Phase 4: route top-k medoid texts to `LLMAdjudicator`
+  │
+  └─► top_sim < 0.32 (low_threshold) ─────► Spawn new cluster (`new_cluster`), log `cluster_created`
+```
+
+- **Centroid-to-Text Resolution:** `IncrementalClusteringEngine.get_cluster_representatives(cluster_id, k=3)` ranks cluster members by cosine similarity to the current L2-normalized centroid (medoid first), giving Phase 4's LLM and Phase 7's UI human-readable representative texts.
+- **Evaluation Protocol (Protocol a):** Chronological pairwise check on `working_10k.jsonl` — records arrive in `creation_date` order without duplicate labels exposed, and held-out pairs are evaluated by whether the later question lands in the earlier question's cluster upon arrival.
 
 ## 5. LLM Adjudication Contract
 *To be filled in Phase 4.*

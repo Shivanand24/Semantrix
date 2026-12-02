@@ -19,3 +19,11 @@
 - Benchmarked `BAAI/bge-small-en-v1.5` (`8.2 rec/s`, held-out F1 `0.7128`) vs `sentence-transformers/all-MiniLM-L6-v2` (`38.2 rec/s`, held-out F1 `0.7265`, hard-negative FPR `40.0%` vs TF-IDF's `87.8%` at F1 `0.6623`).
 - Embedded and indexed the stratified 10,000-record chronological working set (`working_10k.jsonl`) into Qdrant (`semantrix_records`: `10,000` points in `4.73s`) with local `.npz` vector caching.
 - Added `PERFORMANCE.md`, ADR-007 & ADR-008 in `DECISIONS.md`, Section 3 in `ARCHITECTURE.md`, Entries 005–006 in `AI_BUILD_LOG.md`, and Phase 2 results in `TESTING.md`.
+
+
+## Phase 3 — Incremental Clustering Engine (2026-12-02)
+- Implemented `IncrementalClusteringEngine`, `FastIncrementalClusterer`, `QdrantCentroidIndex`, contiguous `InMemoryCentroidIndex`, `update_centroid` (with mandatory L2 re-normalization), medoid/top-k `get_cluster_representatives`, and Protocol (a) chronological evaluator in `semantrix_core/clustering.py` + centroid methods in `semantrix_core/vector_store.py`.
+- Added Phase 3 unit tests (`tests/test_phase3_clustering.py`) covering 50-step unit-norm invariance, SQLite idempotency, medoid ranking, deliberate topic-drift comparison (`running_mean` vs `decay_weighted`), and chronological evaluation (`11/11` tests passing).
+- Tuned thresholds on `dev_set_v1.json` (`mode=running_mean`, `high=0.46`, `low=0.32`) and evaluated `eval_set_v1.json` (`P=0.6768`, `R=0.5583`, `F1=0.6119`, `hard_neg_fpr=0.3444`, `13.84%` ambiguous escalation across `1,467` clusters).
+- Verified live SQLite WAL + Qdrant `semantrix_centroids` 500-record replay (`20.18s`, `max_centroid_norm_error=1.19e-07`, idempotency confirmed).
+- Updated `DECISIONS.md` (ADR-009, ADR-010), `ARCHITECTURE.md` (Section 4), `PERFORMANCE.md`, `TESTING.md`, and `AI_BUILD_LOG.md` (Entries 007–008).

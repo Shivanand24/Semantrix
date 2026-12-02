@@ -32,3 +32,23 @@ Measured with unpadded/untruncated cloned `fastembed` tokenizers:
 1. `all-MiniLM-L6-v2` (ONNX) outperforms `bge-small-en-v1.5` on held-out F1 (`0.7265` vs `0.7128`), held-out Precision (`0.7120` vs `0.6095`), hard-negative FPR (`40.0%` vs `72.2%`), opposite-intent FPR (`27.6%` vs `51.7%`), and CPU speed (`4.66x` faster). Even though `19.2%` of posts exceed 256 tokens, titles + opening paragraphs carry the duplicate intent cleanly without the tail noise.
 2. Lexical TF-IDF (`0.6623` F1) gets `87.8%` false positives on hard negatives and `79.3%` on opposite-intent pairs because same-tag/same-topic questions share keywords regardless of meaning.
 3. The remaining `40.0%` hard-negative FPR and `27.6%` opposite-intent FPR for flat embeddings directly motivate Phase 3's ambiguous band and Phase 4's LLM adjudication.
+
+
+---
+
+## Phase 3 — Incremental Clustering Engine (`eval/phase3_results.json`)
+
+Evaluated via **Protocol (a) — Chronological Pairwise Check** on the 10,000-record stratified stream (`mode=running_mean`, `high_threshold=0.46`, `low_threshold=0.32`, tuned strictly on `dev_set_v1.json`).
+
+### 1. Held-Out Comparison (`eval/eval_set_v1.json`, 300 pairs)
+
+| Pipeline Stage | Precision | Recall | F1 | Hard-Neg FPR | Opposite-Intent FPR | Ambiguous Escalation |
+|---|---:|---:|---:|---:|---:|---:|
+| Phase 2 — TF-IDF Baseline (`thresh=0.02`) | `0.5459` | `0.8417` | `0.6623` | `0.8778` | `0.7931` | `0%` |
+| Phase 2 — Flat `all-MiniLM-L6-v2` (`thresh=0.44`) | `0.7120` | `0.7417` | `0.7265` | `0.4000` | `0.2759` | `0%` |
+| **Phase 3 — Incremental Clustering Only (`high=0.46`, `low=0.32`)** | `0.6768` | `0.5583` | `0.6119` | **`0.3444`** | `0.2759` | **`13.84%`** (`1,384/10,000`) |
+
+### 2. Cluster Distribution & Runtime Measurements
+- **10,000-record chronological cluster distribution:** `1,467` total clusters (`822` singletons, `645` multi-member clusters, max size `253`).
+- **Incremental processing speed (`InMemoryCentroidIndex`, 10k stream):** `0.759s` total (`~0.076 ms/record`). By comparison, vectorized full matrix multiplication across 10k records takes `~0.18s` in BLAS for a single static snapshot, whereas incremental assignment handles each new incoming record in sub-millisecond time without recomputing `O(N²)` batch clustering.
+- **End-to-end SQLite WAL + Qdrant `semantrix_centroids` replay (500 records):** `20.18s` (`211` clusters created; `max_centroid_norm_error = 1.19e-07`; idempotency check `PASSED`).

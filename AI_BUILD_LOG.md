@@ -39,3 +39,16 @@
 - **Asked / Explored:** Compared `BAAI/bge-small-en-v1.5` vs `sentence-transformers/all-MiniLM-L6-v2` on CPU speed and `dev_set_v1.json`, and extrapolated full 63k embedding cost (~28–128 minutes depending on model).
 - **Suggested & Modified:** Selected `all-MiniLM-L6-v2` (`38.2 rec/s`, `0.7265` held-out F1, `40.0%` hard-neg FPR vs `bge-small`'s `8.2 rec/s`, `0.7128` F1, `72.2%` hard-neg FPR) and indexed a stratified 10,000-record chronological subset retaining 100% of duplicate-component and eval/dev questions.
 - **Learned / Why:** Longer context (`512` vs `256`) didn't beat `MiniLM` here because `bge-small`'s compressed cosine space inflated hard-negative false positives, while `MiniLM` gave 4.66x higher throughput and cleaner separation.
+
+
+## Entry 007 — Optimizing `InMemoryCentroidIndex` (~50× Speedup for Threshold Sweeps)
+- **Date:** 2026-12-02 (Phase 3)
+- **Asked / Explored:** First `run_phase3_eval.py` sweep took >180s across 10 configs because `InMemoryCentroidIndex.search()` called `np.vstack()` on every incoming record.
+- **Suggested & Modified:** Replaced per-query `np.vstack` with a dynamically growing contiguous float32 numpy matrix and `np.argpartition` top-k selection, cutting a full 10,000-record chronological sweep from ~18s down to `0.76s` while keeping exact cosine equivalence to Qdrant.
+- **Learned / Why:** Even at 10k records, per-request tensor allocation inside tight loops dominates compute; keeping fast in-memory exact indexes behind the `CentroidIndex` protocol allows rapid grid search without altering production Qdrant behavior.
+
+## Entry 008 — Analyzing Phase 3 Recall vs. Hard-Negative Trade-off Before Phase 4
+- **Date:** 2026-12-02 (Phase 3)
+- **Asked / Explored:** Evaluated `running_mean` vs `decay_weighted` (`alpha=0.20`) across thresholds `[0.40..0.60]` on `dev_set_v1.json` and measured `eval_set_v1.json` under Protocol (a).
+- **Suggested & Modified:** Rejected `decay_weighted` (`dev F1=0.6476`) in favor of `running_mean` (`dev F1=0.6820`). Observed held-out clustering-only `hard_neg_fpr` improve from `0.4000` (Phase 2) to `0.3444`, while Recall dipped from `0.7417` to `0.5583` because `13.84%` of records fell into `[0.32, 0.46)` and spawned conservatively without LLM adjudication.
+- **Learned / Why:** Centroid averaging naturally dampens false positives on hard negatives, and the conservative ambiguous band creates a clean, bounded `13.84%` escalation lane for Phase 4's `LLMAdjudicator` to recover recall.
