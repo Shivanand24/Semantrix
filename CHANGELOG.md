@@ -49,3 +49,10 @@
 - Implemented SSE chronological replay (`GET /api/v1/replay/stream`) with `request.is_disconnected()` handling and `POST /api/v1/replay/reset`.
 - Added API, SSE, error-envelope, and concurrent ingest/read tests (`tests/test_phase6_api.py`, `24/24` tests passing) plus live `uvicorn` + Qdrant probe (`scripts/probe_api.py`).
 - Added ADR-015 in `DECISIONS.md`, Section 7 in `ARCHITECTURE.md`, Entry 012 in `AI_BUILD_LOG.md`, and updated `TESTING.md`.
+
+
+## Phase 7 — Next.js Dashboard (2026-12-02)
+- Implemented typed API client (`frontend/src/lib/api.ts`) with `AbortController` timeouts and structured error parsing, shared `AppShell`, and `LoadingCard` / `ErrorBanner` resilience components (`QueryState.tsx`).
+- Built Cluster Browser (`/`), Cluster Detail + Side-by-Side Evidence Viewer (`/clusters/[id]`, `EvidenceViewer.tsx`), Live SSE Ingestion Replay + Custom Record Ingest (`/replay`), and isolated `"use client"` Recharts Analytics (`/analytics`, `AnalyticsCharts.tsx`).
+- Verified Next.js production build across all routes, live HTTP/SSE round-trip against FastAPI + Qdrant, and headless Chrome Lighthouse (`Performance: 96/100`, `Accessibility: 96/100`).
+- Added ADR-016 in `DECISIONS.md`, Section 8 in `ARCHITECTURE.md`, Lighthouse metrics in `PERFORMANCE.md`, Entry 013 in `AI_BUILD_LOG.md`, and updated `TESTING.md`.

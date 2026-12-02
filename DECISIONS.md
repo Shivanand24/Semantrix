@@ -178,3 +178,15 @@
 - **Reasons:** Keeps event loop responsive for health/UI reads during heavy ingestion, prevents centroid race conditions under concurrent writes, and avoids WebSocket complexity for one-way server-to-client replay streaming.
 - **Trade-offs Accepted:** Offset pagination slows down at very deep pages (`>100k` rows — fine at current cluster scale); rate-limiting middleware is deferred (capped `page_size`/`limit` bounds resource use for v1).
 - **Alternatives Rejected:** Running `fastembed` directly inside `async def` (freezes event loop); WebSockets or client polling for replay; cursor-only pagination.
+
+
+---
+
+## ADR-016: Frontend State Management (`React Query`) & SSE Live Replay Architecture
+- **Date:** 2026-12-02
+- **Phase:** Phase 7
+- **Context:** The Next.js App Router dashboard needs responsive server-data fetching, explicit loading/error states, Recharts visualizations, and a real-time replay view without over-engineering client state.
+- **Decision:** Use **TanStack React Query** for all server state paired with local React `useState` for UI filters/selections, isolate **Recharts** inside `"use client"` components (`AnalyticsCharts.tsx`), and consume `/api/v1/replay/stream` via native **`EventSource`** (SSE).
+- **Reasons:** React Query handles caching, retries, loading/error states, and invalidation after mutations (`summarize`, `ingest`, `reset`) cleanly without Redux/Zustand boilerplate; SSE pushes live replay updates cleanly without polling lag or WebSocket state overhead.
+- **Trade-offs Accepted:** Client-side rendering for interactive views (mitigated by fast Next.js static shell prerendering and explicit loading skeletons).
+- **Alternatives Rejected:** Redux Toolkit / Zustand for server data; polling `/clusters` every 200ms during replay; SSR-only pages that fail completely if the backend is cold/unreachable.

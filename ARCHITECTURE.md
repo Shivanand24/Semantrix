@@ -114,5 +114,16 @@ Implemented in `backend/app/main.py`, `backend/app/routes.py`, and `backend/app/
 | `/api/v1/replay/stream` | `GET` (SSE `StreamingResponse`) | Chronological replay stream (`limit <= 500`, `delay_ms`, `reset`), emitting `record_ingested` and `replay_complete` |
 | `/api/v1/replay/reset` | `POST` (sync + `ingest_lock`) | Clears SQLite tables and resets `CentroidIndex` for fresh demo replays |
 
-## 8. Frontend & Live Replay
-*To be filled in Phase 7.*
+## 8. Frontend & Live Replay (Phase 7)
+
+Implemented in `frontend/src/` (Next.js 15 App Router, Tailwind CSS v4, TanStack React Query, Recharts):
+
+- **Server State vs. Local UI State:**
+  - Server state (cluster lists, cluster details, stats, lifecycle events) lives in **TanStack Query** caches (`src/lib/api.ts`) with `AbortController` timeouts (`15s`) and structured `ErrorBanner` / `LoadingCard` states on every view.
+  - Local UI state (active search string, page number, status/size filters, selected member in the Evidence Viewer) stays in component `useState`.
+- **Views & Transport (`pushed` vs. `polled`):**
+  - `/` (`Cluster Browser`): KPI strip + paginated/searchable/sortable SQLite cluster list (fetched on demand via React Query).
+  - `/clusters/[id]` (`Cluster Detail & Evidence Viewer`): Side-by-side comparison (`EvidenceViewer.tsx`) between the cluster medoid and any selected member, cosine similarity + assignment method badges, LLM adjudication explanation, lifecycle timeline, and on-demand `"Summarize with LLM"` mutation.
+  - `/replay` (`Live Ingestion Demo`): Uses browser **`EventSource`** (`GET /api/v1/replay/stream`) so server events (`record_ingested`, `replay_complete`) are **pushed** over SSE in real time, plus a manual `"Test Custom Question"` form (`POST /api/v1/records/ingest`).
+  - `/analytics` (`Recharts Analytics`): Isolated `"use client"` chart components (`AnalyticsCharts.tsx`) plotting held-out pipeline evaluation progression (`eval_set_v1.json`) alongside live assignment counts and lifecycle events.
+  - Navbar `/health` pill polls every `30s` to reflect backend/SQLite/Qdrant status.

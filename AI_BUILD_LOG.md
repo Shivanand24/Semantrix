@@ -79,3 +79,10 @@
 - **Asked / Explored:** Built the full FastAPI API layer (`schemas.py`, `routes.py`, `main.py`) with `asyncio.to_thread` embedding offload, `ingest_lock`, and SSE replay streaming.
 - **Suggested & Modified:** Testing invalid blank titles (`title: "   "`) surfaced a `TypeError: Object of type ValueError is not JSON serializable` inside our custom `RequestValidationError` handler because Pydantic v2 puts raw `ValueError` instances inside `exc.errors()[i]["ctx"]["error"]`. Fixed by wrapping `exc.errors()` with FastAPI's `jsonable_encoder(...)`. Also verified live `uvicorn` startup against Qdrant (`QdrantCentroidIndex`) + SQLite WAL via `scripts/probe_api.py`.
 - **Learned / Why:** Always test custom exception handlers on real custom-validator `422` cases—FastAPI's default handler calls `jsonable_encoder` automatically, so custom `JSONResponse` handlers must do the same.
+
+
+## Entry 013 — Building the Next.js Dashboard, SSE Live Replay, and Recharts Isolation
+- **Date:** 2026-12-02 (Phase 7)
+- **Asked / Explored:** Built the full 4-route Next.js 15 App Router dashboard (`/`, `/clusters/[id]`, `/replay`, `/analytics`) with TanStack React Query, Tailwind CSS, and Recharts.
+- **Suggested & Modified:** Isolated all Recharts components in `"use client"` (`AnalyticsCharts.tsx`) to avoid Next.js App Router SSR boundary issues, added `AbortController` timeouts + `ErrorBanner` retry UI on every query view, and wired `/replay` directly to FastAPI's SSE `/api/v1/replay/stream` via native `EventSource`. Verified production `next build` and measured headless Chrome Lighthouse (`Performance: 96`, `Accessibility: 96`).
+- **Learned / Why:** Keeping benchmarks in a static typed module (`src/lib/benchmarks.ts`) alongside live SQLite `/api/v1/stats` ensures the analytics view still renders cleanly when frontend and backend are hosted separately in Phase 9.

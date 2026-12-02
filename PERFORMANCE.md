@@ -65,3 +65,16 @@ Evaluated via **Protocol (a) — Chronological Pairwise Check** on the 10,000-re
   - Google Gemini (`gemini-2.5-flash`): `~$0.0707` (`~$0.0011` for eval targets only)
   - Anthropic (`claude-3-5-haiku-latest`): `~$0.4213` (`~$0.0067` for eval targets only)
 - **Failure degradation verification (100-record SQLite replay with `simulate_failure=True`):** `44` ambiguous records hit simulated timeout, all `44` logged `status="fallback_on_error"` in SQLite `llm_calls` and spawned conservative clusters (`llm_fallback_new`) with zero crashes or dropped records.
+
+
+---
+
+## Phase 7 — Next.js Frontend Lighthouse & Build Metrics
+Measured against production `next start` (`http://127.0.0.1:3000`) with headless Chrome Lighthouse (`--only-categories=performance,accessibility`):
+- **Performance:** `96 / 100` (`FCP: 0.8s`, `LCP: 0.8s`, `TBT: 60ms`, `CLS: 0.119`, `Speed Index: 0.8s`)
+- **Accessibility:** `96 / 100`
+- **Production Bundle Sizes (`npm run build`):**
+  - `/` (`Cluster Browser`): `4.54 kB` (`120 kB` First Load JS)
+  - `/replay` (`Live SSE Replay`): `4.97 kB` (`118 kB` First Load JS)
+  - `/clusters/[id]` (`Detail + Evidence Viewer`): `4.06 kB` (`122 kB` First Load JS)
+  - `/analytics` (`Recharts Analytics`): `136 kB` (`252 kB` First Load JS)

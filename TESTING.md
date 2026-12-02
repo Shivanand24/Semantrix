@@ -20,11 +20,12 @@ npm run build
 - `backend/tests/test_phase4_llm.py`: OpenAI, Anthropic, and Gemini `httpx.MockTransport` adapter parsing, retry/backoff recovery, API key redaction, timeout/bad-JSON graceful fallback degradation, explicit 3-way transitions, and cluster summarization.
 - `backend/tests/test_phase5_lifecycle.py`: Synthetic converging merge (zero orphans), deliberate mixed-topic split (zero orphans + hysteresis), adversarial near-threshold anti-oscillation stability, confidence formula, and emerging-issue rapid-spike vs. multi-day spread tests.
 - `backend/tests/test_phase6_api.py` & `backend/scripts/probe_api.py`: All FastAPI endpoints, `422` validation & `404` error envelopes, pagination/search/sorting, idempotency, SSE replay + reset, 8-request concurrent ingest/read stress test (zero lock errors/orphans), and live `uvicorn` + Qdrant probe (`/health`, `/api/v1/stats`, `/docs`).
+- `frontend/` (`npm run build`, live HTTP/SSE integration + headless Chrome Lighthouse): Verified TypeScript/App Router production build across `/`, `/clusters/[id]`, `/replay`, `/analytics`; verified live Next.js (`:3000`) + FastAPI (`:8000`) HTTP 200s, 15-event SSE stream, and custom ingest; Lighthouse scored `Performance: 96`, `Accessibility: 96`.
 
 ### Not Yet Tested
 - Live hosted LLM API run against `eval_set_v1.json` (awaiting a live provider key in `backend/.env`; offline mock/degradation run verified).
 - Formal rate-limiting middleware (deferred for v1; bounded `limit`/`page_size` caps enforced instead).
-- Frontend UI rendering, slow-network/error states, mobile viewport, and Lighthouse scores (Phase 7).
+- Interactive browser click-through & mobile-viewport visual inspection (browser subagent could not attach because Chrome remote debugging `DevToolsActivePort` was not enabled on host; API error/timeout UI states and responsive Tailwind classes are implemented and build-verified).
 
 ---
 
