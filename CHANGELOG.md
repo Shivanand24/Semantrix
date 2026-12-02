@@ -41,3 +41,11 @@
 - Wired lifecycle checks and Qdrant vector hydration fallback (`get_record_vectors`) into `IncrementalClusteringEngine`.
 - Added adversarial & synthetic tests (`tests/test_phase5_lifecycle.py`, `21/21` tests passing) and ran a 1,000-record chronological lifecycle check (`scripts/run_phase5_lifecycle_check.py`: `2.76s`, `340` active clusters, `0` orphaned records, `1` merge, `125` confidence updates).
 - Added ADR-013 & ADR-014 in `DECISIONS.md`, Section 6 in `ARCHITECTURE.md`, Entry 011 in `AI_BUILD_LOG.md`, and updated `TESTING.md`.
+
+
+## Phase 6 — Backend API Layer (FastAPI) (2026-12-02)
+- Added typed Pydantic schemas (`backend/app/schemas.py`), REST + SSE endpoints (`backend/app/routes.py`), and structured JSON error handlers + startup hydration (`backend/app/main.py`).
+- Offloaded CPU-bound `fastembed` inference and SQLite/Qdrant ingestion via `asyncio.to_thread(...)` serialized by `threading.Lock`, keeping sync SQLite `GET` queries non-blocking and concurrent-safe.
+- Implemented SSE chronological replay (`GET /api/v1/replay/stream`) with `request.is_disconnected()` handling and `POST /api/v1/replay/reset`.
+- Added API, SSE, error-envelope, and concurrent ingest/read tests (`tests/test_phase6_api.py`, `24/24` tests passing) plus live `uvicorn` + Qdrant probe (`scripts/probe_api.py`).
+- Added ADR-015 in `DECISIONS.md`, Section 7 in `ARCHITECTURE.md`, Entry 012 in `AI_BUILD_LOG.md`, and updated `TESTING.md`.

@@ -11,7 +11,10 @@ class Settings(BaseSettings):
     semantrix_env: str = "development"
     database_url: str = "sqlite:///./semantrix.db"
     qdrant_url: str = "http://localhost:6333"
+    centroid_backend: str = "qdrant"  # "qdrant" | "memory"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    working_dataset_path: str = "../data/processed/working_10k.jsonl"
+    embeddings_cache_path: str = "../data/processed/embeddings_minilm_10k.npz"
 
     # Hosted LLM settings (provider-swappable behind LLMAdjudicator)
     llm_provider: str = "mock"  # "openai" | "anthropic" | "gemini" | "mock"

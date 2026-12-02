@@ -19,10 +19,12 @@ npm run build
 - `backend/tests/test_phase3_clustering.py`: Centroid unit-norm invariance, SQLite idempotency, medoid ranking, deliberate topic-drift comparison, and chronological eval protocol.
 - `backend/tests/test_phase4_llm.py`: OpenAI, Anthropic, and Gemini `httpx.MockTransport` adapter parsing, retry/backoff recovery, API key redaction, timeout/bad-JSON graceful fallback degradation, explicit 3-way transitions, and cluster summarization.
 - `backend/tests/test_phase5_lifecycle.py`: Synthetic converging merge (zero orphans), deliberate mixed-topic split (zero orphans + hysteresis), adversarial near-threshold anti-oscillation stability, confidence formula, and emerging-issue rapid-spike vs. multi-day spread tests.
+- `backend/tests/test_phase6_api.py` & `backend/scripts/probe_api.py`: All FastAPI endpoints, `422` validation & `404` error envelopes, pagination/search/sorting, idempotency, SSE replay + reset, 8-request concurrent ingest/read stress test (zero lock errors/orphans), and live `uvicorn` + Qdrant probe (`/health`, `/api/v1/stats`, `/docs`).
 
 ### Not Yet Tested
 - Live hosted LLM API run against `eval_set_v1.json` (awaiting a live provider key in `backend/.env`; offline mock/degradation run verified).
-- API endpoint validation, concurrency stress tests, and frontend UI error/slow-network states (Phases 6–7).
+- Formal rate-limiting middleware (deferred for v1; bounded `limit`/`page_size` caps enforced instead).
+- Frontend UI rendering, slow-network/error states, mobile viewport, and Lighthouse scores (Phase 7).
 
 ---
 

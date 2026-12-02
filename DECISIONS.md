@@ -162,3 +162,19 @@
 - **Reasons:** Simple, deterministic, zero-state overhead beyond existing `records` timestamps, and avoids false alarms on large historical clusters whose arrivals span days or months.
 - **Trade-offs Accepted:** Fixed count/window rather than adaptive seasonal traffic baselines (known v1 simplification; easy to swap for z-score burst detection later).
 - **Alternatives Rejected:** Total-size-only alerting (triggers on evergreen FAQ hubs); rolling time-series store per cluster.
+
+
+---
+
+## ADR-015: API Layer Design — Pagination, Error Envelopes, Sync-vs-Async, and SSE Replay
+- **Date:** 2026-12-02
+- **Phase:** Phase 6
+- **Context:** The FastAPI service must expose SQLite queries, CPU-bound ONNX embeddings, I/O-bound Qdrant/LLM calls, and a live dataset replay stream without blocking the asyncio event loop or corrupting state under concurrent requests.
+- **Decision:**
+  - **Pagination & Queries:** Use offset/page-size pagination (`page`, `page_size` capped at `100`, returning `total` + `has_next`) backed by SQLite so the dashboard can jump to pages and sort by `size`, `confidence`, `updated_at`, or `created_at`.
+  - **Error Envelopes:** Return consistent JSON envelopes (`{"error": {"code", "message", "details?"}}`) across `404` (`HTTPException`), `422` (`RequestValidationError` serialized via `jsonable_encoder`), and `500` (sanitized, no tracebacks/secrets).
+  - **Sync vs. Async + Locking:** Read endpoints (`/clusters`, `/clusters/{id}`, `/records/{id}`, `/events`, `/stats`, `/health`) are plain sync `def` routes (FastAPI runs them in AnyIO's threadpool automatically). Write/AI endpoints (`POST /records/ingest`, `POST /clusters/{id}/summarize`, `GET /replay/stream`) are `async def` and offload CPU embedding (`fastembed`) + SQLite/Qdrant ingestion via `asyncio.to_thread(...)` serialized by `threading.Lock` (`ingest_lock`).
+  - **Replay Transport:** Server-Sent Events (`GET /api/v1/replay/stream`, capped at `500` items/request) with `request.is_disconnected()` abort handling.
+- **Reasons:** Keeps event loop responsive for health/UI reads during heavy ingestion, prevents centroid race conditions under concurrent writes, and avoids WebSocket complexity for one-way server-to-client replay streaming.
+- **Trade-offs Accepted:** Offset pagination slows down at very deep pages (`>100k` rows — fine at current cluster scale); rate-limiting middleware is deferred (capped `page_size`/`limit` bounds resource use for v1).
+- **Alternatives Rejected:** Running `fastembed` directly inside `async def` (freezes event loop); WebSockets or client polling for replay; cursor-only pagination.

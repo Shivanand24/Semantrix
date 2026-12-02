@@ -97,8 +97,22 @@ Implemented in `backend/semantrix_core/lifecycle.py` (`ClusterLifecycleManager`)
 3. **Localized `O(log C)` Merge:** Queries top-k nearest centroids in `CentroidIndex` excluding `C.id`; if `cos >= 0.72` and the pair are not split-siblings, merges the smaller into the survivor (`status="merged"`), recomputes weighted L2-normalized centroid + medoid + confidence, and updates `CentroidIndex`.
 4. **Confidence Score & Audit Trail:** `confidence = 0.6 * mean_intra_sim + 0.4 * confident_assignment_rate`. Every merge, split, confidence shift (`>= 0.05`), and emerging-issue spike writes an evidence-backed row to `cluster_events`.
 
-## 7. API Layer
-*To be filled in Phase 6.*
+## 7. API Layer (Phase 6)
+
+Implemented in `backend/app/main.py`, `backend/app/routes.py`, and `backend/app/schemas.py` with auto-generated OpenAPI docs at `/docs` and `/openapi.json`:
+
+| Endpoint | Method / Mode | Contract Summary |
+|---|---|---|
+| `/health` | `GET` (sync) | Liveness, SQLite `journal_mode=wal`, active `CentroidIndex` backend |
+| `/api/v1/records/ingest` | `POST` (`async` + `to_thread` + `ingest_lock`) | Validates `title`/`body`, embeds via `fastembed` off-loop, runs idempotent clustering + lifecycle checks |
+| `/api/v1/clusters` | `GET` (sync) | Paginated/filterable/sortable SQLite cluster browser (`status`, `search`, `min_size`, `sort_by`) |
+| `/api/v1/clusters/{cluster_id}` | `GET` (sync) | Cluster detail + member records + `cluster_events` + `llm_calls` (`404` envelope if missing) |
+| `/api/v1/clusters/{cluster_id}/summarize` | `POST` (`async` + `to_thread`) | Generates & persists LLM summary/label via `LLMAdjudicator` |
+| `/api/v1/records/{record_id}` | `GET` (sync) | Record assignment history, owning cluster, cluster events, and LLM audit rows |
+| `/api/v1/events` | `GET` (sync) | Recent lifecycle events feed (`event_type` filter, bounded `limit`) |
+| `/api/v1/stats` | `GET` (sync) | Total records, active/merged/split cluster counts, avg confidence, emerging count, LLM token/$ stats |
+| `/api/v1/replay/stream` | `GET` (SSE `StreamingResponse`) | Chronological replay stream (`limit <= 500`, `delay_ms`, `reset`), emitting `record_ingested` and `replay_complete` |
+| `/api/v1/replay/reset` | `POST` (sync + `ingest_lock`) | Clears SQLite tables and resets `CentroidIndex` for fresh demo replays |
 
 ## 8. Frontend & Live Replay
 *To be filled in Phase 7.*

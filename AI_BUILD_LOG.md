@@ -72,3 +72,10 @@
 - **Asked / Explored:** Built and adversarially tested localized merge, spherical 2-means split, confidence scoring, and emerging-issue detection against synthetic edge cases and a 1,000-record chronological replay.
 - **Suggested & Modified:** Added two layers of oscillation protection (`child_centroid_similarity <= merge_threshold - 0.10` hysteresis plus `_are_recent_split_siblings` check). Also deliberately kept `new_cluster` spawns (especially LLM `related-but-distinct` rejections) from immediately triggering `maybe_merge_with_neighbors` on arrival so an LLM rejection isn't undone on the same request—relying on `run_lifecycle_checks` and subsequent cluster updates for convergence merges.
 - **Learned / Why:** The 1,000-record real replay (`2.76s`, `0` orphaned records, `1` merge, `0` splits) confirmed ADR-005's prediction that organic splits are sparse under strict duplicate-equivalence, validating why synthetic adversarial tests are essential here.
+
+
+## Entry 012 — Fixing `RequestValidationError` Serialization & Concurrency Locking in FastAPI
+- **Date:** 2026-12-02 (Phase 6)
+- **Asked / Explored:** Built the full FastAPI API layer (`schemas.py`, `routes.py`, `main.py`) with `asyncio.to_thread` embedding offload, `ingest_lock`, and SSE replay streaming.
+- **Suggested & Modified:** Testing invalid blank titles (`title: "   "`) surfaced a `TypeError: Object of type ValueError is not JSON serializable` inside our custom `RequestValidationError` handler because Pydantic v2 puts raw `ValueError` instances inside `exc.errors()[i]["ctx"]["error"]`. Fixed by wrapping `exc.errors()` with FastAPI's `jsonable_encoder(...)`. Also verified live `uvicorn` startup against Qdrant (`QdrantCentroidIndex`) + SQLite WAL via `scripts/probe_api.py`.
+- **Learned / Why:** Always test custom exception handlers on real custom-validator `422` cases—FastAPI's default handler calls `jsonable_encoder` automatically, so custom `JSONResponse` handlers must do the same.
