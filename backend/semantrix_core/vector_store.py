@@ -111,3 +111,68 @@ class QdrantVectorStore:
     def count(self, collection_name: str = RECORDS_COLLECTION) -> int:
         """Return exact point count in collection."""
         return int(self.client.count(collection_name=collection_name, exact=True).count)
+
+    def upsert_centroid(
+        self,
+        cluster_id: str,
+        centroid_vector: np.ndarray | list[float],
+        size: int,
+        label: str | None = None,
+        collection_name: str = CENTROIDS_COLLECTION,
+    ) -> None:
+        """Upsert a cluster's L2-normalized centroid vector into Qdrant."""
+        vec = centroid_vector.tolist() if isinstance(centroid_vector, np.ndarray) else list(centroid_vector)
+        self.client.upsert(
+            collection_name=collection_name,
+            points=[
+                PointStruct(
+                    id=deterministic_point_id("centroid", cluster_id),
+                    vector=vec,
+                    payload={
+                        "cluster_id": cluster_id,
+                        "size": int(size),
+                        "label": (label or "")[:240],
+                    },
+                )
+            ],
+            wait=True,
+        )
+
+    def delete_centroid(self, cluster_id: str, collection_name: str = CENTROIDS_COLLECTION) -> None:
+        """Delete a retired/merged cluster centroid from Qdrant."""
+        self.client.delete(
+            collection_name=collection_name,
+            points_selector=[deterministic_point_id("centroid", cluster_id)],
+            wait=True,
+        )
+
+    def search_centroids(
+        self,
+        query_vector: np.ndarray | list[float],
+        limit: int = 3,
+        exclude_cluster_id: str | None = None,
+        collection_name: str = CENTROIDS_COLLECTION,
+    ) -> list[NeighborHit]:
+        """Search nearest cluster centroids in Qdrant."""
+        vec = query_vector.tolist() if isinstance(query_vector, np.ndarray) else list(query_vector)
+        query_filter = None
+        if exclude_cluster_id is not None:
+            query_filter = Filter(
+                must_not=[FieldCondition(key="cluster_id", match=MatchValue(value=str(exclude_cluster_id)))]
+            )
+
+        hits = self.client.query_points(
+            collection_name=collection_name,
+            query=vec,
+            query_filter=query_filter,
+            limit=limit,
+        ).points
+
+        return [
+            NeighborHit(
+                item_id=str((hit.payload or {}).get("cluster_id", hit.id)),
+                score=float(hit.score),
+                payload=dict(hit.payload or {}),
+            )
+            for hit in hits
+        ]
