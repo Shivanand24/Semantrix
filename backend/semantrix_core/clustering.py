@@ -12,6 +12,12 @@ import numpy as np
 from sqlalchemy.orm import Session, sessionmaker
 
 from semantrix_core.embedder import l2_normalize
+from semantrix_core.lifecycle import (
+    ClusterLifecycleManager,
+    LifecycleActionResult,
+    LifecycleConfig,
+    compute_cluster_confidence,
+)
 from semantrix_core.llm_adjudicator import (
     AdjudicationRequest,
     AdjudicationResult,
@@ -39,6 +45,7 @@ class ClusteringConfig:
     # under strict duplicate-equivalence while recording candidate info for Phase 4.
     assign_ambiguous_to_candidate: bool = False
     related_distinct_policy: Literal["new_cluster", "join_candidate"] = "new_cluster"
+    enable_lifecycle: bool = True
 
 
 @dataclass(slots=True)
@@ -56,6 +63,7 @@ class AssignmentResult:
     llm_decision: str | None = None
     llm_explanation: str | None = None
     llm_status: str | None = None
+    lifecycle: LifecycleActionResult | None = None
 
 
 @dataclass(slots=True)
@@ -320,13 +328,97 @@ class IncrementalClusteringEngine:
         centroid_index: CentroidIndex,
         config: ClusteringConfig | None = None,
         adjudicator: LLMAdjudicator | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
+        vector_store: QdrantVectorStore | None = None,
     ) -> None:
         self.session_factory = session_factory
         self.centroid_index = centroid_index
         self.config = config or ClusteringConfig()
         self.adjudicator = adjudicator
-        # Keep in-memory cache of member vectors keyed by record_id for O(cluster_size) medoid lookups
+        self.lifecycle_manager = ClusterLifecycleManager(lifecycle_config)
+        self.vector_store = vector_store
+        # Keep in-memory cache of member vectors keyed by record_id for O(cluster_size) medoid/split lookups
         self._member_vectors: dict[str, np.ndarray] = {}
+
+    def _hydrate_cluster_vectors(self, session: Session, cluster_id: str) -> None:
+        """Load missing member vectors from Qdrant records collection if available."""
+        if self.vector_store is None:
+            return
+        members = session.query(Record).filter(Record.cluster_id == cluster_id).all()
+        missing = [m.id for m in members if m.id not in self._member_vectors]
+        if missing:
+            fetched = self.vector_store.get_record_vectors(missing)
+            self._member_vectors.update(fetched)
+
+    def _run_localized_lifecycle_in_session(
+        self,
+        session: Session,
+        cluster: Cluster,
+        record_id: str,
+    ) -> tuple[str, LifecycleActionResult]:
+        """Run O(log C) localized checks (emerging, split, merge) on the touched cluster."""
+        action = LifecycleActionResult()
+        if not self.config.enable_lifecycle or cluster.status != "active":
+            return cluster.id, action
+
+        self._hydrate_cluster_vectors(session, cluster.id)
+
+        if self.lifecycle_manager.check_emerging_issue(session, cluster):
+            action.emerging_flagged_cluster_id = cluster.id
+
+        split_res = self.lifecycle_manager.maybe_split_cluster(session, cluster, self._member_vectors)
+        if split_res is not None:
+            origin_id, (child_a, child_b) = split_res
+            action.split_origin_cluster_id = origin_id
+            action.split_child_ids = (child_a[0], child_b[0])
+            session.flush()
+            rec = session.get(Record, record_id)
+            active_cid = rec.cluster_id if rec and rec.cluster_id else child_a[0]
+            return active_cid, action
+
+        merge_res = self.lifecycle_manager.maybe_merge_with_neighbors(
+            session, cluster, self.centroid_index, self._member_vectors
+        )
+        if merge_res is not None:
+            survivor_id, retired_id, _c, _sz, _lbl = merge_res
+            action.merged_into_cluster_id = survivor_id
+            action.retired_merged_cluster_id = retired_id
+            return survivor_id, action
+
+        return cluster.id, action
+
+    def _sync_centroid_index_after_lifecycle(
+        self,
+        session: Session,
+        action: LifecycleActionResult,
+    ) -> None:
+        """Keep CentroidIndex in sync with any split or merge committed to SQLite."""
+        if action.split_origin_cluster_id is not None and action.split_child_ids is not None:
+            self.centroid_index.delete(action.split_origin_cluster_id)
+            for child_id in action.split_child_ids:
+                c = session.get(Cluster, child_id)
+                if c is not None and c.centroid_json:
+                    self.centroid_index.upsert(
+                        c.id, np.array(json.loads(c.centroid_json), dtype=np.float32), c.size, c.label
+                    )
+        if action.retired_merged_cluster_id is not None and action.merged_into_cluster_id is not None:
+            self.centroid_index.delete(action.retired_merged_cluster_id)
+            surv = session.get(Cluster, action.merged_into_cluster_id)
+            if surv is not None and surv.centroid_json:
+                self.centroid_index.upsert(
+                    surv.id, np.array(json.loads(surv.centroid_json), dtype=np.float32), surv.size, surv.label
+                )
+
+    def run_lifecycle_checks(self, cluster_id: str) -> LifecycleActionResult:
+        """Run localized lifecycle checks explicitly on an existing cluster."""
+        with self.session_factory() as session:
+            cluster = session.get(Cluster, cluster_id)
+            if cluster is None:
+                return LifecycleActionResult()
+            _, action = self._run_localized_lifecycle_in_session(session, cluster, cluster.medoid_record_id or "")
+            session.commit()
+            self._sync_centroid_index_after_lifecycle(session, action)
+            return action
 
     def _assign_to_existing_cluster(
         self,
@@ -346,6 +438,7 @@ class IncrementalClusteringEngine:
         evidence: dict,
     ) -> np.ndarray:
         """Shared transactional assignment path for direct and LLM-adjudicated duplicates."""
+        old_conf = cluster.confidence
         old_centroid = np.array(json.loads(cluster.centroid_json or "[]"), dtype=np.float32)
         new_centroid = update_centroid(
             old_centroid,
@@ -356,10 +449,6 @@ class IncrementalClusteringEngine:
         )
         cluster.size += 1
         cluster.centroid_json = json.dumps(new_centroid.tolist())
-        cluster.confidence = round(
-            min(1.0, (cluster.confidence * (cluster.size - 1) + similarity) / cluster.size),
-            4,
-        )
 
         record = Record(
             id=record_id,
@@ -375,6 +464,16 @@ class IncrementalClusteringEngine:
         session.add(record)
         session.flush()
 
+        all_members = session.query(Record).filter(Record.cluster_id == cluster.id).all()
+        sims = [
+            float(np.dot(self._member_vectors[m.id], new_centroid))
+            if m.id in self._member_vectors
+            else float(m.similarity_score or similarity)
+            for m in all_members
+        ]
+        new_conf = compute_cluster_confidence(sims, [m.assignment_method or "" for m in all_members])
+        cluster.confidence = new_conf
+
         medoid_id, medoid_title = self._compute_medoid(session, cluster.id, new_centroid)
         if medoid_id is not None:
             cluster.medoid_record_id = medoid_id
@@ -388,6 +487,17 @@ class IncrementalClusteringEngine:
                 evidence_json=json.dumps(evidence),
             )
         )
+        if abs(new_conf - old_conf) >= 0.05:
+            session.add(
+                ClusterEvent(
+                    cluster_id=cluster.id,
+                    event_type="confidence_updated",
+                    reason=f"Cluster confidence shifted from {old_conf:.4f} to {new_conf:.4f}",
+                    evidence_json=json.dumps(
+                        {"old_confidence": old_conf, "new_confidence": new_conf, "size": cluster.size}
+                    ),
+                )
+            )
         return new_centroid
 
     def _build_adjudication_candidates(
@@ -472,16 +582,19 @@ class IncrementalClusteringEngine:
                         reason=f"Assigned record {record_id} directly (cosine={top_sim:.4f} >= {self.config.high_threshold})",
                         evidence={"record_id": record_id, "similarity": round(top_sim, 4)},
                     )
-                    session.commit()
                     self.centroid_index.upsert(cluster.id, new_centroid, cluster.size, cluster.label)
+                    final_cid, lifecycle_action = self._run_localized_lifecycle_in_session(session, cluster, record_id)
+                    session.commit()
+                    self._sync_centroid_index_after_lifecycle(session, lifecycle_action)
 
                     return AssignmentResult(
                         record_id=record_id,
-                        cluster_id=cluster.id,
+                        cluster_id=final_cid,
                         decision="assigned",
                         top_similarity=top_sim,
                         candidate_cluster_id=top_cid,
                         candidates=candidates,
+                        lifecycle=lifecycle_action,
                     )
 
             was_ambiguous = top_cid is not None and top_sim >= self.config.low_threshold
@@ -550,13 +663,17 @@ class IncrementalClusteringEngine:
                                     "llm_status": llm_res.status,
                                 },
                             )
-                            session.commit()
                             self.centroid_index.upsert(
                                 target_cluster.id, new_centroid, target_cluster.size, target_cluster.label
                             )
+                            final_cid, lifecycle_action = self._run_localized_lifecycle_in_session(
+                                session, target_cluster, record_id
+                            )
+                            session.commit()
+                            self._sync_centroid_index_after_lifecycle(session, lifecycle_action)
                             return AssignmentResult(
                                 record_id=record_id,
-                                cluster_id=target_cluster.id,
+                                cluster_id=final_cid,
                                 decision="llm_assigned",
                                 top_similarity=matched_sim,
                                 candidate_cluster_id=join_cid,
@@ -565,6 +682,7 @@ class IncrementalClusteringEngine:
                                 llm_decision=llm_res.decision,
                                 llm_explanation=llm_res.explanation,
                                 llm_status=llm_res.status,
+                                lifecycle=lifecycle_action,
                             )
 
             new_cid = f"cl_{uuid.uuid4().hex[:12]}"

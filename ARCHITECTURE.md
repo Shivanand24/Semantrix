@@ -88,8 +88,14 @@ Query top-k (k=3) nearest centroids in Qdrant (`semantrix_centroids`)
   - `related-but-distinct` → spawns new cluster under strict duplicate-equivalence (`llm_related_distinct`, logging `related_to_cluster_id` in `cluster_events`)
   - `new-topic` / `fallback_on_error` → spawns new cluster (`llm_new_topic` / `llm_fallback_new`)
 
-## 6. Cluster Lifecycle (Merge / Split / Confidence)
-*To be filled in Phase 5.*
+## 6. Cluster Lifecycle (Merge / Split / Confidence — Phase 5)
+
+Implemented in `backend/semantrix_core/lifecycle.py` (`ClusterLifecycleManager`) and invoked locally on every touched cluster in `IncrementalClusteringEngine`:
+
+1. **Emerging-Issue Detection:** Sliding two-pointer check flags `emerging_issue_flagged` once per cluster when `>= 5` members arrive within a `120`-minute window.
+2. **Bisecting Split + Anti-Oscillation Hysteresis:** For clusters with `size >= 4` whose `mean_cosine_distance > 0.34` or `min_member_similarity < 0.50`, spherical 2-means (`bisect_vectors_2means`) proposes two child clusters. Split commits **only** if `cos(c_left, c_right) <= merge_threshold - 0.10` (`0.62`), retiring the origin (`status="split"`) and reassigning 100% of members atomically in SQLite (zero orphans).
+3. **Localized `O(log C)` Merge:** Queries top-k nearest centroids in `CentroidIndex` excluding `C.id`; if `cos >= 0.72` and the pair are not split-siblings, merges the smaller into the survivor (`status="merged"`), recomputes weighted L2-normalized centroid + medoid + confidence, and updates `CentroidIndex`.
+4. **Confidence Score & Audit Trail:** `confidence = 0.6 * mean_intra_sim + 0.4 * confident_assignment_rate`. Every merge, split, confidence shift (`>= 0.05`), and emerging-issue spike writes an evidence-backed row to `cluster_events`.
 
 ## 7. API Layer
 *To be filled in Phase 6.*

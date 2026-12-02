@@ -34,3 +34,10 @@
 - Integrated `LLMAdjudicator`, SQLite `llm_calls` audit logging, and explicit 3-way state transitions (`duplicate`, `related-but-distinct`, `new-topic` / `fallback_on_error`) into `IncrementalClusteringEngine`.
 - Added multi-provider `httpx.MockTransport` and failure-degradation tests (`tests/test_phase4_llm.py`, `17/17` tests passing) and Phase 4 eval/cost estimator (`scripts/run_phase4_eval.py`, `eval/phase4_results.json`).
 - Created `SECURITY.md` and updated `DECISIONS.md` (ADR-011, ADR-012), `ARCHITECTURE.md` (Section 5), `PERFORMANCE.md`, `TESTING.md`, and `AI_BUILD_LOG.md` (Entries 009–010).
+
+
+## Phase 5 — Cluster Lifecycle Management (2026-12-02)
+- Implemented `ClusterLifecycleManager` in `semantrix_core/lifecycle.py` with localized `O(log C)` neighbor merge (`>= 0.72`), spherical 2-means split with `0.10` anti-oscillation hysteresis + split-sibling guard, explainable confidence formula (`0.6 * mean_intra_sim + 0.4 * agreement_rate`), and sliding-window emerging-issue detection (`>= 5` records in `120` min).
+- Wired lifecycle checks and Qdrant vector hydration fallback (`get_record_vectors`) into `IncrementalClusteringEngine`.
+- Added adversarial & synthetic tests (`tests/test_phase5_lifecycle.py`, `21/21` tests passing) and ran a 1,000-record chronological lifecycle check (`scripts/run_phase5_lifecycle_check.py`: `2.76s`, `340` active clusters, `0` orphaned records, `1` merge, `125` confidence updates).
+- Added ADR-013 & ADR-014 in `DECISIONS.md`, Section 6 in `ARCHITECTURE.md`, Entry 011 in `AI_BUILD_LOG.md`, and updated `TESTING.md`.

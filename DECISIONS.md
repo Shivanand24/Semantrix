@@ -135,3 +135,30 @@
 - **Reasons:** Keeps full 10,000-record LLM adjudication under ~\$0.07 (`gpt-4o-mini`/`gemini-2.5-flash`) or ~\$0.42 (`claude-3-5-haiku-latest`), and guarantees zero lost records or pipeline crashes during upstream outages.
 - **Trade-offs Accepted:** Temporary singleton fragmentation during an upstream LLM outage (recoverable later via Phase 5 merge logic).
 - **Alternatives Rejected:** Widening the band below `0.32` (high cost); raising unhandled exceptions on LLM failure.
+
+
+---
+
+## ADR-013: Localized Merge/Split Thresholds, Anti-Oscillation Hysteresis, and Confidence Formula
+- **Date:** 2026-12-02
+- **Phase:** Phase 5
+- **Context:** Clusters need to merge when centroids converge, split when internal variance grows too wide, track an explainable confidence score, and avoid merge↔split oscillation without scanning `O(C²)` cluster pairs per arrival.
+- **Decision:**
+  - **Localized execution:** Trigger lifecycle checks only on the cluster `C` touched by an incoming assignment (`O(log C)` neighbor lookup via `centroid_index`, never `O(C²)`).
+  - **Merge:** Merge `C` with its nearest neighbor if `centroid_similarity >= 0.72` (and they are not split-siblings).
+  - **Split + Hysteresis:** Bisect via furthest-pair spherical 2-means when `size >= 4` and (`mean_cosine_distance > 0.34` or `min_member_similarity < 0.50`), **only committing** if the resulting child centroids have similarity `<= 0.62` (`merge_threshold - 0.10` hysteresis margin), plus a split-sibling anti-remerge guard.
+  - **Confidence Formula:** `confidence = 0.6 * mean_intra_cluster_cosine_similarity + 0.4 * direct_or_llm_agreement_rate` (singletons start at `1.0`).
+- **Reasons:** The `0.10` hysteresis band plus sibling check makes immediate split→merge oscillation mathematically impossible, while transactional SQLite record reassignment + explicit invariant check guarantees zero orphaned records.
+- **Trade-offs Accepted:** Under strict duplicate-equivalence (ADR-005), organic splits are rare (`0` splits vs `1` merge in a 1,000-record replay), so adversarial synthetic tests (`tests/test_phase5_lifecycle.py`) serve as the primary lifecycle verification suite.
+- **Alternatives Rejected:** All-pairs `O(C²)` periodic merge sweeps; opaque ML-based confidence models.
+
+---
+
+## ADR-014: Emerging-Issue Detection Heuristic (`>= 5` Records in `120` Minutes)
+- **Date:** 2026-12-02
+- **Phase:** Phase 5
+- **Context:** Rapid bursts of near-duplicate issues (e.g., a new outage or breaking release) are high-value operational signals, but simple total cluster size conflates old evergreen FAQs with sudden spikes.
+- **Decision:** Flag a cluster once (`emerging_issue_flagged` in `cluster_events`) when a sliding two-pointer window over member timestamps detects **`>= 5` arrivals within `120` minutes** (`source_created_at` during replay or `ingested_at` in real time).
+- **Reasons:** Simple, deterministic, zero-state overhead beyond existing `records` timestamps, and avoids false alarms on large historical clusters whose arrivals span days or months.
+- **Trade-offs Accepted:** Fixed count/window rather than adaptive seasonal traffic baselines (known v1 simplification; easy to swap for z-score burst detection later).
+- **Alternatives Rejected:** Total-size-only alerting (triggers on evergreen FAQ hubs); rolling time-series store per cluster.

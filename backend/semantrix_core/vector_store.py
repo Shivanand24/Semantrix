@@ -112,6 +112,23 @@ class QdrantVectorStore:
         """Return exact point count in collection."""
         return int(self.client.count(collection_name=collection_name, exact=True).count)
 
+    def get_record_vectors(
+        self,
+        record_ids: Sequence[str],
+        collection_name: str = RECORDS_COLLECTION,
+    ) -> dict[str, np.ndarray]:
+        """Retrieve stored vectors from Qdrant by record_id (rebuildable fallback cache)."""
+        if not record_ids:
+            return {}
+        point_ids = [deterministic_point_id("record", str(rid)) for rid in record_ids]
+        points = self.client.retrieve(collection_name=collection_name, ids=point_ids, with_vectors=True)
+        out: dict[str, np.ndarray] = {}
+        for pt in points:
+            rid = str((pt.payload or {}).get("record_id", ""))
+            if rid and pt.vector is not None:
+                out[rid] = np.array(pt.vector, dtype=np.float32)
+        return out
+
     def upsert_centroid(
         self,
         cluster_id: str,

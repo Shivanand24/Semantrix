@@ -18,10 +18,11 @@ npm run build
 
 - `backend/tests/test_phase3_clustering.py`: Centroid unit-norm invariance, SQLite idempotency, medoid ranking, deliberate topic-drift comparison, and chronological eval protocol.
 - `backend/tests/test_phase4_llm.py`: OpenAI, Anthropic, and Gemini `httpx.MockTransport` adapter parsing, retry/backoff recovery, API key redaction, timeout/bad-JSON graceful fallback degradation, explicit 3-way transitions, and cluster summarization.
+- `backend/tests/test_phase5_lifecycle.py`: Synthetic converging merge (zero orphans), deliberate mixed-topic split (zero orphans + hysteresis), adversarial near-threshold anti-oscillation stability, confidence formula, and emerging-issue rapid-spike vs. multi-day spread tests.
 
 ### Not Yet Tested
 - Live hosted LLM API run against `eval_set_v1.json` (awaiting a live provider key in `backend/.env`; offline mock/degradation run verified).
-- Cluster merge/split lifecycle, API concurrency stress tests, and frontend UI error/slow-network states (Phases 5–7).
+- API endpoint validation, concurrency stress tests, and frontend UI error/slow-network states (Phases 6–7).
 
 ---
 

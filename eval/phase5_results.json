@@ -1,0 +1,16 @@
+{
+  "records_replayed": 1000,
+  "elapsed_sec": 2.76,
+  "active_clusters": 340,
+  "orphaned_records": 0,
+  "event_counts": {
+    "ambiguous_flagged": 291,
+    "cluster_created": 50,
+    "cluster_merged": 1,
+    "cluster_retired_merged": 1,
+    "confidence_updated": 125,
+    "record_assigned": 659
+  },
+  "sample_split_reason": null,
+  "sample_merge_reason": "Merged cluster cl_cd1463765a20 into cl_68807da3d2f2 (centroid_similarity=0.7244 >= 0.72)"
+}

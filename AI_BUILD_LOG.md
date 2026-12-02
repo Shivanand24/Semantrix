@@ -65,3 +65,10 @@
 - **Asked / Explored:** Measured the operational cost and degradation behavior of routing only `[0.32, 0.46)` ambiguous cases to `LLMAdjudicator` on the 10,000-record chronological stream.
 - **Suggested & Modified:** Verified via `scripts/run_phase4_eval.py` that `13.86%` (`1,386 / 10,000`) of records hit the ambiguous band (`22` held-out eval target arrivals), projecting **\$0.0011** (`gpt-4o-mini` / `gemini-2.5-flash`) to **\$0.0067** (`claude-3-5-haiku-latest`) for an eval-target run and **\$0.0707–\$0.4213** for the entire 10k stream; verified 100-record SQLite failure degradation logged `44` `fallback_on_error` events with zero crashes.
 - **Learned / Why:** Separating "AI assisting code authoring" from "AI as an unreliable, metered runtime dependency" forces explicit retry, fallback, cost-budgeting, and evaluation discipline.
+
+
+## Entry 011 — Preventing Lifecycle Oscillation & Testing New-Cluster Merge Guard
+- **Date:** 2026-12-02 (Phase 5)
+- **Asked / Explored:** Built and adversarially tested localized merge, spherical 2-means split, confidence scoring, and emerging-issue detection against synthetic edge cases and a 1,000-record chronological replay.
+- **Suggested & Modified:** Added two layers of oscillation protection (`child_centroid_similarity <= merge_threshold - 0.10` hysteresis plus `_are_recent_split_siblings` check). Also deliberately kept `new_cluster` spawns (especially LLM `related-but-distinct` rejections) from immediately triggering `maybe_merge_with_neighbors` on arrival so an LLM rejection isn't undone on the same request—relying on `run_lifecycle_checks` and subsequent cluster updates for convergence merges.
+- **Learned / Why:** The 1,000-record real replay (`2.76s`, `0` orphaned records, `1` merge, `0` splits) confirmed ADR-005's prediction that organic splits are sparse under strict duplicate-equivalence, validating why synthetic adversarial tests are essential here.
