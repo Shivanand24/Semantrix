@@ -29,6 +29,7 @@ from semantrix_core.embedder import FastEmbedder
 from semantrix_core.lifecycle import LifecycleConfig
 from semantrix_core.llm_adjudicator import LLMAdjudicator, build_adjudicator
 from semantrix_core.models import Cluster
+from semantrix_core.recovery import rebuild_centroid_index_from_sqlite
 from semantrix_core.vector_store import CENTROIDS_COLLECTION, QdrantVectorStore
 import semantrix_core.models  # noqa: F401 - register ORM tables
 
@@ -67,6 +68,8 @@ def create_app(
             try:
                 vector_store = QdrantVectorStore(url=settings.qdrant_url)
                 centroid_index = QdrantCentroidIndex(vector_store, vector_size=embedder.dimension)
+                if vector_store.count(CENTROIDS_COLLECTION) == 0:
+                    rebuild_centroid_index_from_sqlite(session_factory, centroid_index)
             except Exception:
                 # Graceful local fallback if Qdrant container is offline during local dev
                 centroid_index = InMemoryCentroidIndex()

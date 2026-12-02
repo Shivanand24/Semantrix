@@ -190,3 +190,15 @@
 - **Reasons:** React Query handles caching, retries, loading/error states, and invalidation after mutations (`summarize`, `ingest`, `reset`) cleanly without Redux/Zustand boilerplate; SSE pushes live replay updates cleanly without polling lag or WebSocket state overhead.
 - **Trade-offs Accepted:** Client-side rendering for interactive views (mitigated by fast Next.js static shell prerendering and explicit loading skeletons).
 - **Alternatives Rejected:** Redux Toolkit / Zustand for server data; polling `/clusters` every 200ms during replay; SSR-only pages that fail completely if the backend is cold/unreachable.
+
+
+---
+
+## ADR-017: Container Packaging & Persistent Hosting Strategy
+- **Date:** 2026-12-02
+- **Phase:** Phase 9
+- **Context:** Semantrix needs reproducible container packaging (`backend/Dockerfile` + `docker-compose.yml`), data persistence across redeploys for both SQLite and Qdrant, and a clear public hosting architecture compatible with Vercel.
+- **Decision:** Package `backend` on `python:3.12-slim` with `uv` and ONNX `fastembed` (no PyTorch), mount persistent Docker named volumes for `semantrix_db`, `qdrant_data`, and `fastembed_cache`, auto-hydrate empty `semantrix_centroids` from SQLite on startup, and document a persistent VM + Caddy/Cloudflare TLS + Vercel frontend topology in `RUNBOOK.md`.
+- **Reasons:** Keeps the backend image lean while ensuring both authoritative SQLite state and Qdrant vectors survive `docker compose down && docker compose up -d`; auto-hydration + `scripts/rebuild_qdrant.py` provide zero-data-loss Qdrant recovery; TLS termination avoids Vercel HTTPS mixed-content blocks on SSE streams.
+- **Trade-offs Accepted:** Manual deploy/compose workflow in v1 instead of automated GitHub Actions CD (listed in Phase 10 extensions); hosting requires a persistent volume (`>= 1 GB` RAM VM or Qdrant Cloud) rather than 512 MB ephemeral free tiers.
+- **Alternatives Rejected:** Ephemeral-disk PaaS free tiers (wipe SQLite/Qdrant on sleep); baking `.env` secrets or PyTorch into the Docker image.

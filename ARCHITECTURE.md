@@ -127,3 +127,12 @@ Implemented in `frontend/src/` (Next.js 15 App Router, Tailwind CSS v4, TanStack
   - `/replay` (`Live Ingestion Demo`): Uses browser **`EventSource`** (`GET /api/v1/replay/stream`) so server events (`record_ingested`, `replay_complete`) are **pushed** over SSE in real time, plus a manual `"Test Custom Question"` form (`POST /api/v1/records/ingest`).
   - `/analytics` (`Recharts Analytics`): Isolated `"use client"` chart components (`AnalyticsCharts.tsx`) plotting held-out pipeline evaluation progression (`eval_set_v1.json`) alongside live assignment counts and lifecycle events.
   - Navbar `/health` pill polls every `30s` to reflect backend/SQLite/Qdrant status.
+
+
+## 9. What Changes at 10× Scale (Phase 8)
+
+At 10× the current dataset (~630,000+ records, ~100k+ active clusters, concurrent API writers):
+1. **SQLite → PostgreSQL:** SQLite WAL handles single-node concurrency well, but multi-replica API workers require a networked relational store (`PostgreSQL`) with row-level locking and connection pooling (`asyncpg` / `psycopg3`).
+2. **In-Process `threading.Lock` + Threadpool → Async Queue + Worker Pool:** Decouple `POST /records/ingest` from synchronous embedding/clustering using a job queue (Redis Streams / Celery / Dramatiq) and batch GPU/ONNX inference workers, pushing SSE updates over Redis Pub/Sub instead of a single process generator.
+3. **Qdrant HNSW Tuning & Quantization:** Tune `m` (`16 → 32`) and `ef_construct` (`100 → 200`), enable scalar/binary quantization on `semantrix_records` to cut vector RAM ~4×, and maintain a separate `semantrix_centroids` collection with payload indexes on `status` and `size`.
+4. **LLM Adjudication Batching & Caching:** Add a persistent Redis/DB semantic cache keyed by `(record_hash, candidate_medoid_hash)` and batch ambiguous prompts per worker tick to smooth provider `429` rate limits.

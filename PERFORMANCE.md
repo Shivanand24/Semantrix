@@ -78,3 +78,10 @@ Measured against production `next start` (`http://127.0.0.1:3000`) with headless
   - `/replay` (`Live SSE Replay`): `4.97 kB` (`118 kB` First Load JS)
   - `/clusters/[id]` (`Detail + Evidence Viewer`): `4.06 kB` (`122 kB` First Load JS)
   - `/analytics` (`Recharts Analytics`): `136 kB` (`252 kB` First Load JS)
+
+
+---
+
+## Phase 9 — Container Footprint & Persistence Verification
+- **Backend Docker Image (`seantic-clusterrproject-backend:latest`):** `809 MB` (Python 3.12-slim + `fastembed` ONNX Runtime; avoids ~1.5–3+ GB PyTorch bloat).
+- **Restart & Persistence Verification (`docker compose down && docker compose up -d`):** Confirmed SQLite WAL (`semantrix_db`) and Qdrant (`qdrant_data`) survived full container removal and recreation, and `scripts/rebuild_qdrant.py` restored centroids cleanly from SQLite.

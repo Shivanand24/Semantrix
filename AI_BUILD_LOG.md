@@ -86,3 +86,16 @@
 - **Asked / Explored:** Built the full 4-route Next.js 15 App Router dashboard (`/`, `/clusters/[id]`, `/replay`, `/analytics`) with TanStack React Query, Tailwind CSS, and Recharts.
 - **Suggested & Modified:** Isolated all Recharts components in `"use client"` (`AnalyticsCharts.tsx`) to avoid Next.js App Router SSR boundary issues, added `AbortController` timeouts + `ErrorBanner` retry UI on every query view, and wired `/replay` directly to FastAPI's SSE `/api/v1/replay/stream` via native `EventSource`. Verified production `next build` and measured headless Chrome Lighthouse (`Performance: 96`, `Accessibility: 96`).
 - **Learned / Why:** Keeping benchmarks in a static typed module (`src/lib/benchmarks.ts`) alongside live SQLite `/api/v1/stats` ensures the analytics view still renders cleanly when frontend and backend are hosted separately in Phase 9.
+
+
+## Entry 014 — Concrete Held-Out Failure Analysis (Phase 8)
+- **Date:** 2026-12-02 (Phase 8)
+- **Asked / Explored:** Inspected actual Phase 3 false positives and false negatives on `eval/eval_set_v1.json` via `scripts/inspect_failure_cases.py`.
+- **Suggested & Modified:** Found two instructive failure modes: (1) high-overlap Liskov Substitution Principle questions (`436420` vs `448060`, `cos=0.7132`) bypassed the LLM directly into the same cluster because `high_threshold=0.46`; (2) Union-Find transitive closure over moderator-closed hubs (`445494` vs `445980`, `cos=0.0390`) created distant "duplicate" pairs that greedy clustering couldn't match. Documented both in `TESTING.md` and `README.md`.
+- **Learned / Why:** Honest failure analysis directly explains both the limits of bi-encoder thresholds and the trade-offs of transitive closure on crowd-labeled Stack Exchange dumps.
+
+## Entry 015 — Lean ONNX Docker Packaging & SQLite-to-Qdrant Recovery (Phase 9)
+- **Date:** 2026-12-02 (Phase 9)
+- **Asked / Explored:** Packaged `backend` into `backend/Dockerfile` + `docker-compose.yml` and tested persistence + Qdrant disaster recovery.
+- **Suggested & Modified:** Exporting `pyproject.toml`/`uv.lock` without PyTorch produced an `809 MB` backend image (`fastembed` ONNX), added automatic startup Qdrant centroid hydration (`rebuild_centroid_index_from_sqlite`) when `semantrix_centroids` is empty, and verified `docker compose down && docker compose up -d` preserved SQLite + Qdrant state alongside `scripts/rebuild_qdrant.py`.
+- **Learned / Why:** Validating persistence across container removal and running the rebuild script inside the live container turns ADR-003 from a theory into a tested operational guarantee.

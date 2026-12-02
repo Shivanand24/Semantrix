@@ -9,5 +9,37 @@ services:
       - qdrant_data:/qdrant/storage
     restart: unless-stopped
 
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: semantrix-backend
+    ports:
+      - "8000:8000"
+    environment:
+      SEMANTIX_ENV: ${SEMANTIX_ENV:-production}
+      DATABASE_URL: sqlite:////app/db/semantrix.db
+      QDRANT_URL: http://qdrant:6333
+      CENTROID_BACKEND: ${CENTROID_BACKEND:-qdrant}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      WORKING_DATASET_PATH: /data/processed/working_10k.jsonl
+      EMBEDDINGS_CACHE_PATH: /data/processed/embeddings_minilm_10k.npz
+    volumes:
+      - semantrix_db:/app/db
+      - fastembed_cache:/app/.cache/fastembed
+      - ./data:/data:ro
+    depends_on:
+      - qdrant
+    restart: unless-stopped
+
 volumes:
   qdrant_data:
+  semantrix_db:
+  fastembed_cache:

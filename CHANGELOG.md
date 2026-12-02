@@ -56,3 +56,13 @@
 - Built Cluster Browser (`/`), Cluster Detail + Side-by-Side Evidence Viewer (`/clusters/[id]`, `EvidenceViewer.tsx`), Live SSE Ingestion Replay + Custom Record Ingest (`/replay`), and isolated `"use client"` Recharts Analytics (`/analytics`, `AnalyticsCharts.tsx`).
 - Verified Next.js production build across all routes, live HTTP/SSE round-trip against FastAPI + Qdrant, and headless Chrome Lighthouse (`Performance: 96/100`, `Accessibility: 96/100`).
 - Added ADR-016 in `DECISIONS.md`, Section 8 in `ARCHITECTURE.md`, Lighthouse metrics in `PERFORMANCE.md`, Entry 013 in `AI_BUILD_LOG.md`, and updated `TESTING.md`.
+
+
+## Phase 8 — Full Evaluation & Core Documentation (2026-12-02)
+- Extracted concrete held-out failure cases (`scripts/inspect_failure_cases.py`) and added root-cause Failure-Case Analysis to `TESTING.md`.
+- Finalized `README.md` (architecture, stack table, measured results, clean-clone quickstart), `ARCHITECTURE.md` (Section 9: 10× scale evolution), and created `CONTRIBUTING.md`.
+
+## Phase 9 — Container Packaging, Persistence & Runbook (2026-12-02)
+- Added `backend/Dockerfile` (`809 MB` ONNX-only image), `backend/.dockerignore`, and updated `docker-compose.yml` with persistent volumes (`qdrant_data`, `semantrix_db`, `fastembed_cache`).
+- Implemented `semantrix_core/recovery.py`, `scripts/rebuild_qdrant.py`, automatic empty-Qdrant centroid hydration in `app/main.py`, and `tests/test_phase9_recovery.py` (`25/25` tests passing).
+- Verified `docker compose down && docker compose up -d` persistence and `scripts/rebuild_qdrant.py` execution inside the running stack, and wrote `RUNBOOK.md` + ADR-017 in `DECISIONS.md`.
