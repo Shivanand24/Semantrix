@@ -52,3 +52,16 @@ Evaluated via **Protocol (a) — Chronological Pairwise Check** on the 10,000-re
 - **10,000-record chronological cluster distribution:** `1,467` total clusters (`822` singletons, `645` multi-member clusters, max size `253`).
 - **Incremental processing speed (`InMemoryCentroidIndex`, 10k stream):** `0.759s` total (`~0.076 ms/record`). By comparison, vectorized full matrix multiplication across 10k records takes `~0.18s` in BLAS for a single static snapshot, whereas incremental assignment handles each new incoming record in sub-millisecond time without recomputing `O(N²)` batch clustering.
 - **End-to-end SQLite WAL + Qdrant `semantrix_centroids` replay (500 records):** `20.18s` (`211` clusters created; `max_centroid_norm_error = 1.19e-07`; idempotency check `PASSED`).
+
+
+---
+
+## Phase 4 — LLM Adjudication (`eval/phase4_results.json`, Offline Pipeline + Cost Projection)
+*Note: Offline tests (`MockLLMAdjudicator` + `httpx.MockTransport` across OpenAI/Anthropic/Gemini schemas) are verified below. Re-run `uv run --directory backend python scripts/run_phase4_eval.py --provider <openai|anthropic|gemini>` after adding a live key to `backend/.env` to record live hosted LLM accuracy and latency.*
+
+- **Ambiguous band escalation rate (`[0.32, 0.46)` on 10k stream):** `13.86%` (`1,386 / 10,000` records; `22` held-out eval target arrivals).
+- **Projected cost per full 10,000-record stream (at `~180` input / `~40` output tokens per call):**
+  - OpenAI (`gpt-4o-mini`): `~$0.0707` (`~$0.0011` for eval targets only)
+  - Google Gemini (`gemini-2.5-flash`): `~$0.0707` (`~$0.0011` for eval targets only)
+  - Anthropic (`claude-3-5-haiku-latest`): `~$0.4213` (`~$0.0067` for eval targets only)
+- **Failure degradation verification (100-record SQLite replay with `simulate_failure=True`):** `44` ambiguous records hit simulated timeout, all `44` logged `status="fallback_on_error"` in SQLite `llm_calls` and spawned conservative clusters (`llm_fallback_new`) with zero crashes or dropped records.

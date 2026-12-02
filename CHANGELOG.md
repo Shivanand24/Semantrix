@@ -27,3 +27,10 @@
 - Tuned thresholds on `dev_set_v1.json` (`mode=running_mean`, `high=0.46`, `low=0.32`) and evaluated `eval_set_v1.json` (`P=0.6768`, `R=0.5583`, `F1=0.6119`, `hard_neg_fpr=0.3444`, `13.84%` ambiguous escalation across `1,467` clusters).
 - Verified live SQLite WAL + Qdrant `semantrix_centroids` 500-record replay (`20.18s`, `max_centroid_norm_error=1.19e-07`, idempotency confirmed).
 - Updated `DECISIONS.md` (ADR-009, ADR-010), `ARCHITECTURE.md` (Section 4), `PERFORMANCE.md`, `TESTING.md`, and `AI_BUILD_LOG.md` (Entries 007–008).
+
+
+## Phase 4 — Swappable Multi-Provider LLM Adjudication (2026-12-02)
+- Implemented swappable `LLMAdjudicator` protocol with `OpenAIAdjudicator`, `AnthropicAdjudicator`, `GeminiAdjudicator` (`x-goog-api-key` header), and `MockLLMAdjudicator` in `semantrix_core/llm_adjudicator.py` (retry/backoff, in-process cache, error key redaction, token/USD cost estimation, and cluster summarization).
+- Integrated `LLMAdjudicator`, SQLite `llm_calls` audit logging, and explicit 3-way state transitions (`duplicate`, `related-but-distinct`, `new-topic` / `fallback_on_error`) into `IncrementalClusteringEngine`.
+- Added multi-provider `httpx.MockTransport` and failure-degradation tests (`tests/test_phase4_llm.py`, `17/17` tests passing) and Phase 4 eval/cost estimator (`scripts/run_phase4_eval.py`, `eval/phase4_results.json`).
+- Created `SECURITY.md` and updated `DECISIONS.md` (ADR-011, ADR-012), `ARCHITECTURE.md` (Section 5), `PERFORMANCE.md`, `TESTING.md`, and `AI_BUILD_LOG.md` (Entries 009–010).

@@ -16,8 +16,12 @@ npm run build
 - `backend/tests/test_health_and_db.py`: FastAPI `/health` endpoint, explicit CORS header validation (`http://localhost:3000`), SQLite WAL mode (`PRAGMA journal_mode=WAL`), and ORM table creation (`clusters`, `records`, `cluster_events`, `llm_calls`).
 - `backend/tests/test_ingestion.py`: HTML/code-block cleaning (`truncate_blocks` and `strip_blocks`), `PostTypeId="1"` filtering via streaming `iterparse`, `LinkTypeId="3"` Union-Find chain resolution, component-disjoint splitting, and `opposite_intent` / `short_post` flagging.
 
+- `backend/tests/test_phase3_clustering.py`: Centroid unit-norm invariance, SQLite idempotency, medoid ranking, deliberate topic-drift comparison, and chronological eval protocol.
+- `backend/tests/test_phase4_llm.py`: OpenAI, Anthropic, and Gemini `httpx.MockTransport` adapter parsing, retry/backoff recovery, API key redaction, timeout/bad-JSON graceful fallback degradation, explicit 3-way transitions, and cluster summarization.
+
 ### Not Yet Tested
-- Embedding throughput, clustering assignment, LLM adjudication, and API concurrency stress tests (Phases 2–6).
+- Live hosted LLM API run against `eval_set_v1.json` (awaiting a live provider key in `backend/.env`; offline mock/degradation run verified).
+- Cluster merge/split lifecycle, API concurrency stress tests, and frontend UI error/slow-network states (Phases 5–7).
 
 ---
 
@@ -43,3 +47,4 @@ npm run build
 | 2026-12-02 | Phase 2 — Flat `fastembed` (`bge-small-en-v1.5`, `thresh=0.70`) | `eval/eval_set_v1.json` | `0.6095` | `0.8583` | `0.7128` | `0%` | Tuned on `dev_set_v1.json`; `hard_neg_fpr=0.7222`, `opp_fpr=0.5172` |
 | 2026-12-02 | Phase 2 — Flat `fastembed` (`all-MiniLM-L6-v2`, `thresh=0.44`) | `eval/eval_set_v1.json` | `0.7120` | `0.7417` | `0.7265` | `0%` | **Selected baseline**; `hard_neg_fpr=0.4000`, `opp_fpr=0.2759`, `38.2 rec/s` |
 | 2026-12-02 | Phase 3 — Incremental Clustering Only (`running_mean`, `high=0.46`, `low=0.32`) | `eval/eval_set_v1.json` | `0.6768` | `0.5583` | `0.6119` | `13.84%` (pending Phase 4) | Protocol (a) chronological; `hard_neg_fpr=0.3444`, `1,467` clusters |
+| 2026-12-02 | Phase 4 — Pipeline + `MockLLMAdjudicator` (`thresh=0.39` wiring check) | `eval/eval_set_v1.json` | `0.6733` | `0.5667` | `0.6154` | `13.86%` (`22` eval targets) | Offline pipeline/cost/degradation check; live hosted LLM run pending API key in `.env` |

@@ -112,3 +112,26 @@
 - **Reasons:** `high=0.46` maximized dev F1 (`0.6820`) while keeping hard-negative FPR low (`0.2556` dev, `0.3444` held-out vs Phase 2's `0.4000`). Setting `low=0.32` keeps the ambiguous band at **`13.84%`** (`1,384` of `10,000` records), giving Phase 4 a cost-bounded escalation budget (under 15% of traffic) to recover the recall gap (`0.5583` → Phase 4 target) without blowing LLM spend.
 - **Trade-offs Accepted:** Clustering-only held-out Recall (`0.5583`) is lower than Phase 2's flat detector (`0.7417`) because ambiguous records spawn conservatively prior to Phase 4 LLM adjudication and multi-record hubs shift centroids slightly.
 - **Alternatives Rejected:** Assigning ambiguous records blindly without LLM review (spikes false positives on hard negatives); widening `low` below `0.30` (escalates too much of the stream to LLM).
+
+
+---
+
+## ADR-011: Multi-Provider `LLMAdjudicator` Interface & Explicit 3-Way Transitions
+- **Date:** 2026-12-02
+- **Phase:** Phase 4
+- **Context:** Ambiguous records (`0.32 <= sim < 0.46`) need an LLM decision without locking Semantrix to a single LLM vendor or bloating the Docker image with multiple heavy SDKs, and `related-but-distinct` must have a deterministic state transition.
+- **Decision:** Define a `LLMAdjudicator` `Protocol` in `backend/semantrix_core/llm_adjudicator.py` backed by lightweight `httpx` REST adapters for **OpenAI** (`gpt-4o-mini` / custom `LLM_BASE_URL`), **Anthropic** (`claude-3-5-haiku-latest`), **Google Gemini** (`gemini-2.5-flash` via `x-goog-api-key` header), and **MockLLMAdjudicator** for offline/CI runs. Map all three outputs explicitly in `IncrementalClusteringEngine`: `duplicate` → assign to `target_cluster_id`; `new-topic` → spawn new cluster; `related-but-distinct` → spawn new cluster under ADR-005 strict duplicate-equivalence (`related_distinct_policy="new_cluster"`) while recording `related_to_cluster_id` in `cluster_events.evidence_json`.
+- **Reasons:** Using `httpx` avoids multi-SDK dependency bloat in Phase 9 containers while preserving uniform retry/backoff, in-process caching, key redaction, and USD cost tracking across all providers.
+- **Trade-offs Accepted:** Maintaining thin REST payload adapters instead of vendor SDK helpers (mitigated by `httpx.MockTransport` unit tests verifying headers, JSON parsing, and usage extraction for all three providers).
+- **Alternatives Rejected:** Hardcoding a single vendor SDK; leaving `related-but-distinct` as an implicit fallthrough.
+
+---
+
+## ADR-012: Ambiguous Band Boundaries (`[0.32, 0.46)`) & Failure Degradation Policy
+- **Date:** 2026-12-02
+- **Phase:** Phase 4
+- **Context:** Calling an LLM on every record is slow and expensive; transient `429`/`5xx`/timeouts must not crash ingestion or silently drop records.
+- **Decision:** Keep the Phase 3 dev-calibrated ambiguous band (`[0.32, 0.46)`), escalating **`13.86%`** (`1,386 / 10,000`) of records in the working stream (`22` held-out eval target arrivals), and handle exhausted retries or malformed JSON by returning `status="fallback_on_error"` and spawning a conservative singleton cluster (`llm_fallback_new`).
+- **Reasons:** Keeps full 10,000-record LLM adjudication under ~\$0.07 (`gpt-4o-mini`/`gemini-2.5-flash`) or ~\$0.42 (`claude-3-5-haiku-latest`), and guarantees zero lost records or pipeline crashes during upstream outages.
+- **Trade-offs Accepted:** Temporary singleton fragmentation during an upstream LLM outage (recoverable later via Phase 5 merge logic).
+- **Alternatives Rejected:** Widening the band below `0.32` (high cost); raising unhandled exceptions on LLM failure.

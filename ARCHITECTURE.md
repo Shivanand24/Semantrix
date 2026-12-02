@@ -75,8 +75,18 @@ Query top-k (k=3) nearest centroids in Qdrant (`semantrix_centroids`)
 - **Centroid-to-Text Resolution:** `IncrementalClusteringEngine.get_cluster_representatives(cluster_id, k=3)` ranks cluster members by cosine similarity to the current L2-normalized centroid (medoid first), giving Phase 4's LLM and Phase 7's UI human-readable representative texts.
 - **Evaluation Protocol (Protocol a):** Chronological pairwise check on `working_10k.jsonl` — records arrive in `creation_date` order without duplicate labels exposed, and held-out pairs are evaluated by whether the later question lands in the earlier question's cluster upon arrival.
 
-## 5. LLM Adjudication Contract
-*To be filled in Phase 4.*
+## 5. LLM Adjudication Contract (Phase 4)
+
+- **Interface (`backend/semantrix_core/llm_adjudicator.py`):** `LLMAdjudicator` (`Protocol`) exposes:
+  - `adjudicate(request: AdjudicationRequest) -> AdjudicationResult`
+  - `summarize_cluster(cluster_id: str, member_texts: Sequence[str]) -> ClusterSummaryResult`
+- **Adapters (`build_adjudicator`):** `OpenAIAdjudicator` (also supports custom OpenAI-compatible `LLM_BASE_URL`), `AnthropicAdjudicator`, `GeminiAdjudicator` (key passed via `x-goog-api-key` header), and `MockLLMAdjudicator`.
+- **Reliability & Cost Controls:** Exponential backoff on `429`/`5xx`/timeouts (`max_retries=2`), per-process response cache keyed by `(record_id, tuple(candidate_cluster_ids))`, key redaction in sanitized errors, and graceful `fallback_on_error` degradation.
+- **SQLite Audit Trail (`llm_calls`):** Every call (including fallbacks and summarizations) records `provider`, `model`, `purpose`, `decision`, `explanation`, `prompt_tokens`, `completion_tokens`, `latency_ms`, `estimated_cost_usd`, and `status`.
+- **3-Way State Transitions (`IncrementalClusteringEngine`):**
+  - `duplicate` → joins `target_cluster_id` (`assignment_method="llm_adjudicated"`)
+  - `related-but-distinct` → spawns new cluster under strict duplicate-equivalence (`llm_related_distinct`, logging `related_to_cluster_id` in `cluster_events`)
+  - `new-topic` / `fallback_on_error` → spawns new cluster (`llm_new_topic` / `llm_fallback_new`)
 
 ## 6. Cluster Lifecycle (Merge / Split / Confidence)
 *To be filled in Phase 5.*

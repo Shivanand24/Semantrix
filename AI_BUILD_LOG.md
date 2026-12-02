@@ -52,3 +52,16 @@
 - **Asked / Explored:** Evaluated `running_mean` vs `decay_weighted` (`alpha=0.20`) across thresholds `[0.40..0.60]` on `dev_set_v1.json` and measured `eval_set_v1.json` under Protocol (a).
 - **Suggested & Modified:** Rejected `decay_weighted` (`dev F1=0.6476`) in favor of `running_mean` (`dev F1=0.6820`). Observed held-out clustering-only `hard_neg_fpr` improve from `0.4000` (Phase 2) to `0.3444`, while Recall dipped from `0.7417` to `0.5583` because `13.84%` of records fell into `[0.32, 0.46)` and spawned conservatively without LLM adjudication.
 - **Learned / Why:** Centroid averaging naturally dampens false positives on hard negatives, and the conservative ambiguous band creates a clean, bounded `13.84%` escalation lane for Phase 4's `LLMAdjudicator` to recover recall.
+
+
+## Entry 009 — AI-Assisted Engineering: Multi-Provider `LLMAdjudicator` & Failure Tests
+- **Date:** 2026-12-02 (Phase 4 — AI assisting the build)
+- **Asked / Explored:** Designed a swappable `LLMAdjudicator` interface supporting OpenAI, Anthropic, and Google Gemini without pulling three heavy vendor SDKs into the Docker image.
+- **Suggested & Modified:** Built thin `httpx` REST adapters sharing retry/backoff, secret redaction, response caching, and USD cost tracking in `BaseHTTPAdjudicator`. Caught a subtle test bug in `test_engine_three_way_transitions_failure_degradation_and_summary` where `v_fail` (`[0.62, 0, 0, 0.78]`) had `0.9996` cosine similarity to the earlier `v_new` (`[0.60, 0, 0, 0.80]`), bypassing the ambiguous band until rotated to `[0.62, 0, 0, -0.78]`.
+- **Learned / Why:** Keeping `httpx` as the single transport layer keeps `httpx.MockTransport` tests uniform across all three providers and keeps Phase 9 container sizes minimal.
+
+## Entry 010 — AI as a Runtime Component: Bounded Escalation & Cost Projections
+- **Date:** 2026-12-02 (Phase 4 — AI inside the running system)
+- **Asked / Explored:** Measured the operational cost and degradation behavior of routing only `[0.32, 0.46)` ambiguous cases to `LLMAdjudicator` on the 10,000-record chronological stream.
+- **Suggested & Modified:** Verified via `scripts/run_phase4_eval.py` that `13.86%` (`1,386 / 10,000`) of records hit the ambiguous band (`22` held-out eval target arrivals), projecting **\$0.0011** (`gpt-4o-mini` / `gemini-2.5-flash`) to **\$0.0067** (`claude-3-5-haiku-latest`) for an eval-target run and **\$0.0707–\$0.4213** for the entire 10k stream; verified 100-record SQLite failure degradation logged `44` `fallback_on_error` events with zero crashes.
+- **Learned / Why:** Separating "AI assisting code authoring" from "AI as an unreliable, metered runtime dependency" forces explicit retry, fallback, cost-budgeting, and evaluation discipline.

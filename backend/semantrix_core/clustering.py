@@ -12,7 +12,14 @@ import numpy as np
 from sqlalchemy.orm import Session, sessionmaker
 
 from semantrix_core.embedder import l2_normalize
-from semantrix_core.models import Cluster, ClusterEvent, Record
+from semantrix_core.llm_adjudicator import (
+    AdjudicationRequest,
+    AdjudicationResult,
+    CandidateClusterContext,
+    ClusterSummaryResult,
+    LLMAdjudicator,
+)
+from semantrix_core.models import Cluster, ClusterEvent, LLMCall, Record
 from semantrix_core.vector_store import CENTROIDS_COLLECTION, NeighborHit, QdrantVectorStore
 
 
@@ -31,6 +38,7 @@ class ClusteringConfig:
     # In Phase 3 (before Phase 4 LLM adjudication), ambiguous records spawn conservatively
     # under strict duplicate-equivalence while recording candidate info for Phase 4.
     assign_ambiguous_to_candidate: bool = False
+    related_distinct_policy: Literal["new_cluster", "join_candidate"] = "new_cluster"
 
 
 @dataclass(slots=True)
@@ -39,12 +47,15 @@ class AssignmentResult:
 
     record_id: str
     cluster_id: str
-    decision: str  # "assigned" | "ambiguous_new" | "new_cluster" | "duplicate_idempotent"
+    decision: str  # "assigned" | "llm_assigned" | "ambiguous_new" | "new_cluster" | "duplicate_idempotent"
     top_similarity: float
     candidate_cluster_id: str | None = None
     candidates: list[tuple[str, float]] = field(default_factory=list)
     was_ambiguous: bool = False
     skipped_idempotent: bool = False
+    llm_decision: str | None = None
+    llm_explanation: str | None = None
+    llm_status: str | None = None
 
 
 @dataclass(slots=True)
@@ -308,12 +319,108 @@ class IncrementalClusteringEngine:
         session_factory: sessionmaker[Session],
         centroid_index: CentroidIndex,
         config: ClusteringConfig | None = None,
+        adjudicator: LLMAdjudicator | None = None,
     ) -> None:
         self.session_factory = session_factory
         self.centroid_index = centroid_index
         self.config = config or ClusteringConfig()
+        self.adjudicator = adjudicator
         # Keep in-memory cache of member vectors keyed by record_id for O(cluster_size) medoid lookups
         self._member_vectors: dict[str, np.ndarray] = {}
+
+    def _assign_to_existing_cluster(
+        self,
+        session: Session,
+        cluster: Cluster,
+        record_id: str,
+        title: str,
+        body: str,
+        clean_text: str,
+        unit_vec: np.ndarray,
+        similarity: float,
+        parsed_dt: datetime | None,
+        source: str,
+        assignment_method: str,
+        event_type: str,
+        reason: str,
+        evidence: dict,
+    ) -> np.ndarray:
+        """Shared transactional assignment path for direct and LLM-adjudicated duplicates."""
+        old_centroid = np.array(json.loads(cluster.centroid_json or "[]"), dtype=np.float32)
+        new_centroid = update_centroid(
+            old_centroid,
+            unit_vec,
+            cluster.size,
+            mode=self.config.update_mode,
+            decay_alpha=self.config.decay_alpha,
+        )
+        cluster.size += 1
+        cluster.centroid_json = json.dumps(new_centroid.tolist())
+        cluster.confidence = round(
+            min(1.0, (cluster.confidence * (cluster.size - 1) + similarity) / cluster.size),
+            4,
+        )
+
+        record = Record(
+            id=record_id,
+            source=source,
+            title=title,
+            body=body,
+            clean_text=clean_text,
+            cluster_id=cluster.id,
+            assignment_method=assignment_method,
+            similarity_score=similarity,
+            source_created_at=parsed_dt,
+        )
+        session.add(record)
+        session.flush()
+
+        medoid_id, medoid_title = self._compute_medoid(session, cluster.id, new_centroid)
+        if medoid_id is not None:
+            cluster.medoid_record_id = medoid_id
+            cluster.label = medoid_title[:256]
+
+        session.add(
+            ClusterEvent(
+                cluster_id=cluster.id,
+                event_type=event_type,
+                reason=reason,
+                evidence_json=json.dumps(evidence),
+            )
+        )
+        return new_centroid
+
+    def _build_adjudication_candidates(
+        self,
+        session: Session,
+        hits: Sequence[NeighborHit],
+    ) -> list[CandidateClusterContext]:
+        """Resolve top-k candidate clusters into representative member texts for LLM adjudication."""
+        contexts: list[CandidateClusterContext] = []
+        for hit in hits:
+            if hit.score < self.config.low_threshold:
+                continue
+            cluster = session.get(Cluster, hit.item_id)
+            if cluster is None or not cluster.centroid_json:
+                continue
+            centroid = l2_normalize(np.array(json.loads(cluster.centroid_json), dtype=np.float32))
+            members = session.query(Record).filter(Record.cluster_id == cluster.id).all()
+            ranked: list[tuple[float, str]] = []
+            for m in members:
+                vec = self._member_vectors.get(m.id)
+                sim = float(np.dot(vec, centroid)) if vec is not None else float(m.similarity_score or 0.0)
+                ranked.append((sim, m.clean_text))
+            ranked.sort(key=lambda item: item[0], reverse=True)
+            rep_texts = [text for _, text in ranked[:2]] or ([cluster.label] if cluster.label else [])
+            contexts.append(
+                CandidateClusterContext(
+                    cluster_id=cluster.id,
+                    similarity=float(hit.score),
+                    label=cluster.label,
+                    representative_texts=rep_texts,
+                )
+            )
+        return contexts
 
     def ingest_record(
         self,
@@ -349,45 +456,21 @@ class IncrementalClusteringEngine:
             if top_cid is not None and top_sim >= self.config.high_threshold:
                 cluster = session.get(Cluster, top_cid)
                 if cluster is not None:
-                    old_centroid = np.array(json.loads(cluster.centroid_json or "[]"), dtype=np.float32)
-                    new_centroid = update_centroid(
-                        old_centroid,
-                        unit_vec,
-                        cluster.size,
-                        mode=self.config.update_mode,
-                        decay_alpha=self.config.decay_alpha,
-                    )
-                    cluster.size += 1
-                    cluster.centroid_json = json.dumps(new_centroid.tolist())
-                    cluster.confidence = round(min(1.0, (cluster.confidence * (cluster.size - 1) + top_sim) / cluster.size), 4)
-
-                    record = Record(
-                        id=record_id,
-                        source=source,
+                    new_centroid = self._assign_to_existing_cluster(
+                        session=session,
+                        cluster=cluster,
+                        record_id=record_id,
                         title=title,
                         body=body,
                         clean_text=clean_text,
-                        cluster_id=cluster.id,
+                        unit_vec=unit_vec,
+                        similarity=top_sim,
+                        parsed_dt=parsed_dt,
+                        source=source,
                         assignment_method="centroid_direct",
-                        similarity_score=top_sim,
-                        source_created_at=parsed_dt,
-                    )
-                    session.add(record)
-                    session.flush()
-
-                    # Update medoid if member vectors are cached
-                    medoid_id, medoid_title = self._compute_medoid(session, cluster.id, new_centroid)
-                    if medoid_id is not None:
-                        cluster.medoid_record_id = medoid_id
-                        cluster.label = medoid_title[:256]
-
-                    session.add(
-                        ClusterEvent(
-                            cluster_id=cluster.id,
-                            event_type="record_assigned",
-                            reason=f"Assigned record {record_id} directly (cosine={top_sim:.4f} >= {self.config.high_threshold})",
-                            evidence_json=json.dumps({"record_id": record_id, "similarity": round(top_sim, 4)}),
-                        )
+                        event_type="record_assigned",
+                        reason=f"Assigned record {record_id} directly (cosine={top_sim:.4f} >= {self.config.high_threshold})",
+                        evidence={"record_id": record_id, "similarity": round(top_sim, 4)},
                     )
                     session.commit()
                     self.centroid_index.upsert(cluster.id, new_centroid, cluster.size, cluster.label)
@@ -402,6 +485,88 @@ class IncrementalClusteringEngine:
                     )
 
             was_ambiguous = top_cid is not None and top_sim >= self.config.low_threshold
+            llm_res: AdjudicationResult | None = None
+
+            if was_ambiguous and self.adjudicator is not None:
+                cand_contexts = self._build_adjudication_candidates(session, hits)
+                if cand_contexts:
+                    req = AdjudicationRequest(
+                        record_id=record_id,
+                        record_title=title,
+                        record_text=clean_text,
+                        candidates=cand_contexts,
+                    )
+                    llm_res = self.adjudicator.adjudicate(req)
+                    session.add(
+                        LLMCall(
+                            record_id=record_id,
+                            candidate_cluster_id=llm_res.target_cluster_id or top_cid,
+                            provider=llm_res.provider,
+                            model=llm_res.model,
+                            purpose="adjudication",
+                            decision=llm_res.decision,
+                            explanation=llm_res.explanation,
+                            prompt_tokens=llm_res.prompt_tokens,
+                            completion_tokens=llm_res.completion_tokens,
+                            latency_ms=llm_res.latency_ms,
+                            estimated_cost_usd=llm_res.estimated_cost_usd,
+                            status=llm_res.status,
+                        )
+                    )
+
+                    # Explicit 3-way transition mapping
+                    join_cid: str | None = None
+                    if llm_res.decision == "duplicate" and llm_res.target_cluster_id is not None:
+                        join_cid = llm_res.target_cluster_id
+                    elif (
+                        llm_res.decision == "related-but-distinct"
+                        and self.config.related_distinct_policy == "join_candidate"
+                    ):
+                        join_cid = llm_res.target_cluster_id or top_cid
+
+                    if join_cid is not None:
+                        target_cluster = session.get(Cluster, join_cid)
+                        if target_cluster is not None:
+                            matched_sim = next((sc for cid, sc in candidates if cid == join_cid), top_sim)
+                            new_centroid = self._assign_to_existing_cluster(
+                                session=session,
+                                cluster=target_cluster,
+                                record_id=record_id,
+                                title=title,
+                                body=body,
+                                clean_text=clean_text,
+                                unit_vec=unit_vec,
+                                similarity=matched_sim,
+                                parsed_dt=parsed_dt,
+                                source=source,
+                                assignment_method="llm_adjudicated",
+                                event_type="record_assigned",
+                                reason=f"LLM ({llm_res.provider}) adjudicated record {record_id} as {llm_res.decision} -> {join_cid}",
+                                evidence={
+                                    "record_id": record_id,
+                                    "similarity": round(matched_sim, 4),
+                                    "llm_decision": llm_res.decision,
+                                    "llm_explanation": llm_res.explanation,
+                                    "llm_status": llm_res.status,
+                                },
+                            )
+                            session.commit()
+                            self.centroid_index.upsert(
+                                target_cluster.id, new_centroid, target_cluster.size, target_cluster.label
+                            )
+                            return AssignmentResult(
+                                record_id=record_id,
+                                cluster_id=target_cluster.id,
+                                decision="llm_assigned",
+                                top_similarity=matched_sim,
+                                candidate_cluster_id=join_cid,
+                                candidates=candidates,
+                                was_ambiguous=True,
+                                llm_decision=llm_res.decision,
+                                llm_explanation=llm_res.explanation,
+                                llm_status=llm_res.status,
+                            )
+
             new_cid = f"cl_{uuid.uuid4().hex[:12]}"
             cluster = Cluster(
                 id=new_cid,
@@ -415,6 +580,29 @@ class IncrementalClusteringEngine:
             session.add(cluster)
             session.flush()
 
+            if llm_res is not None:
+                if llm_res.status == "fallback_on_error":
+                    assignment_method = "llm_fallback_new"
+                    event_type = "llm_fallback"
+                elif llm_res.decision == "related-but-distinct":
+                    assignment_method = "llm_related_distinct"
+                    event_type = "cluster_created"
+                else:
+                    assignment_method = "llm_new_topic"
+                    event_type = "cluster_created"
+                reason = f"LLM ({llm_res.provider}) classified record {record_id} as {llm_res.decision} ({llm_res.status}); spawned {new_cid}"
+            elif was_ambiguous:
+                assignment_method = "ambiguous_pending_llm"
+                event_type = "ambiguous_flagged"
+                reason = (
+                    f"Ambiguous similarity ({top_sim:.4f} in [{self.config.low_threshold}, {self.config.high_threshold})) "
+                    f"to {top_cid}; spawned conservative cluster {new_cid}"
+                )
+            else:
+                assignment_method = "new_cluster"
+                event_type = "cluster_created"
+                reason = f"Spawned new cluster {new_cid} (max similarity={top_sim:.4f} < {self.config.low_threshold})"
+
             record = Record(
                 id=record_id,
                 source=source,
@@ -422,31 +610,34 @@ class IncrementalClusteringEngine:
                 body=body,
                 clean_text=clean_text,
                 cluster_id=new_cid,
-                assignment_method="ambiguous_pending_llm" if was_ambiguous else "new_cluster",
+                assignment_method=assignment_method,
                 similarity_score=top_sim if top_cid is not None else 1.0,
                 source_created_at=parsed_dt,
             )
             session.add(record)
 
-            event_type = "ambiguous_flagged" if was_ambiguous else "cluster_created"
-            reason = (
-                f"Ambiguous similarity ({top_sim:.4f} in [{self.config.low_threshold}, {self.config.high_threshold})) to {top_cid}; spawned conservative cluster {new_cid}"
-                if was_ambiguous
-                else f"Spawned new cluster {new_cid} (max similarity={top_sim:.4f} < {self.config.low_threshold})"
-            )
+            evidence_payload: dict = {
+                "record_id": record_id,
+                "top_candidate_cluster_id": top_cid,
+                "top_similarity": round(top_sim, 4),
+                "candidates": [(cid, round(sc, 4)) for cid, sc in candidates],
+            }
+            if llm_res is not None:
+                evidence_payload.update(
+                    {
+                        "llm_decision": llm_res.decision,
+                        "llm_explanation": llm_res.explanation,
+                        "llm_status": llm_res.status,
+                        "related_to_cluster_id": llm_res.target_cluster_id or top_cid,
+                    }
+                )
+
             session.add(
                 ClusterEvent(
                     cluster_id=new_cid,
                     event_type=event_type,
                     reason=reason,
-                    evidence_json=json.dumps(
-                        {
-                            "record_id": record_id,
-                            "top_candidate_cluster_id": top_cid,
-                            "top_similarity": round(top_sim, 4),
-                            "candidates": [(cid, round(sc, 4)) for cid, sc in candidates],
-                        }
-                    ),
+                    evidence_json=json.dumps(evidence_payload),
                 )
             )
             session.commit()
@@ -460,7 +651,42 @@ class IncrementalClusteringEngine:
                 candidate_cluster_id=top_cid,
                 candidates=candidates,
                 was_ambiguous=was_ambiguous,
+                llm_decision=llm_res.decision if llm_res else None,
+                llm_explanation=llm_res.explanation if llm_res else None,
+                llm_status=llm_res.status if llm_res else None,
             )
+
+    def summarize_and_save_cluster(self, cluster_id: str, k: int = 5) -> ClusterSummaryResult | None:
+        """Generate and persist a short label and summary for a cluster using the configured adjudicator."""
+        if self.adjudicator is None:
+            return None
+        reps = self.get_cluster_representatives(cluster_id, k=k)
+        if not reps:
+            return None
+        summary_res = self.adjudicator.summarize_cluster(cluster_id, [r.clean_text for r in reps])
+        with self.session_factory() as session:
+            cluster = session.get(Cluster, cluster_id)
+            if cluster is not None:
+                cluster.label = summary_res.label[:256]
+                cluster.summary = summary_res.summary
+            session.add(
+                LLMCall(
+                    record_id=None,
+                    candidate_cluster_id=cluster_id,
+                    provider=summary_res.provider,
+                    model=summary_res.model,
+                    purpose="summarization",
+                    decision=summary_res.label[:32],
+                    explanation=summary_res.summary,
+                    prompt_tokens=summary_res.prompt_tokens,
+                    completion_tokens=summary_res.completion_tokens,
+                    latency_ms=summary_res.latency_ms,
+                    estimated_cost_usd=summary_res.estimated_cost_usd,
+                    status=summary_res.status,
+                )
+            )
+            session.commit()
+        return summary_res
 
     def _compute_medoid(self, session: Session, cluster_id: str, centroid: np.ndarray) -> tuple[str | None, str]:
         members = session.query(Record).filter(Record.cluster_id == cluster_id).all()

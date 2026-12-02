@@ -1,0 +1,45 @@
+{
+  "provider": "mock",
+  "model": "mock-deterministic-v1",
+  "adjudicate_eval_targets_only": true,
+  "precision": 0.6733,
+  "recall": 0.5667,
+  "f1": 0.6154,
+  "tp": 68,
+  "fp": 33,
+  "tn": 147,
+  "fn": 52,
+  "hard_negative_fpr": 0.3556,
+  "opposite_intent_fpr": 0.2759,
+  "total_records": 10000,
+  "total_clusters": 1450,
+  "ambiguous_records": 1386,
+  "ambiguous_pct": 13.86,
+  "llm_calls_made": 22,
+  "llm_assigned_duplicate": 19,
+  "llm_fallback_errors": 0,
+  "avg_latency_ms": 2.0,
+  "measured_cost_usd": 0.0,
+  "projected_provider_costs": {
+    "openai": {
+      "model": "gpt-4o-mini",
+      "eval_targets_only_usd": 0.001122,
+      "full_10k_stream_usd": 0.0707
+    },
+    "anthropic": {
+      "model": "claude-3-5-haiku-latest",
+      "eval_targets_only_usd": 0.006688,
+      "full_10k_stream_usd": 0.4213
+    },
+    "gemini": {
+      "model": "gemini-2.5-flash",
+      "eval_targets_only_usd": 0.001122,
+      "full_10k_stream_usd": 0.0707
+    }
+  },
+  "wall_time_sec": 0.86,
+  "sqlite_failure_degradation_check": {
+    "records_tested": 100,
+    "fallback_llm_calls_logged": 44
+  }
+}
