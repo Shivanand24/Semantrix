@@ -66,34 +66,76 @@ class CentroidIndex(Protocol):
 
 
 class InMemoryCentroidIndex:
-    """Exact cosine-similarity centroid index for unit tests and fast threshold sweeps."""
+    """Exact cosine-similarity centroid index backed by a contiguous numpy matrix."""
 
-    def __init__(self) -> None:
-        self._vectors: dict[str, np.ndarray] = {}
+    def __init__(self, initial_capacity: int = 1024) -> None:
+        self._id_to_row: dict[str, int] = {}
+        self._row_to_id: list[str] = []
         self._meta: dict[str, dict] = {}
+        self._matrix: np.ndarray | None = None
+        self._capacity = initial_capacity
+        self._size = 0
 
     def upsert(self, cluster_id: str, centroid: np.ndarray, size: int, label: str | None) -> None:
-        self._vectors[cluster_id] = l2_normalize(centroid)
+        vec = l2_normalize(centroid)
+        if self._matrix is None:
+            self._matrix = np.empty((self._capacity, vec.shape[0]), dtype=np.float32)
+
+        if cluster_id in self._id_to_row:
+            row = self._id_to_row[cluster_id]
+            self._matrix[row] = vec
+        else:
+            if self._size >= self._capacity:
+                new_cap = self._capacity * 2
+                expanded = np.empty((new_cap, vec.shape[0]), dtype=np.float32)
+                expanded[: self._size] = self._matrix[: self._size]
+                self._matrix = expanded
+                self._capacity = new_cap
+            row = self._size
+            self._id_to_row[cluster_id] = row
+            self._row_to_id.append(cluster_id)
+            self._matrix[row] = vec
+            self._size += 1
+
         self._meta[cluster_id] = {"cluster_id": cluster_id, "size": size, "label": label or ""}
 
     def delete(self, cluster_id: str) -> None:
-        self._vectors.pop(cluster_id, None)
+        row = self._id_to_row.pop(cluster_id, None)
         self._meta.pop(cluster_id, None)
+        if row is None or self._matrix is None:
+            return
+        last_row = self._size - 1
+        if row != last_row:
+            moved_id = self._row_to_id[last_row]
+            self._matrix[row] = self._matrix[last_row]
+            self._row_to_id[row] = moved_id
+            self._id_to_row[moved_id] = row
+        self._row_to_id.pop()
+        self._size -= 1
 
     def search(self, vector: np.ndarray, limit: int = 3, exclude_cluster_id: str | None = None) -> list[NeighborHit]:
-        if not self._vectors:
+        if self._size == 0 or self._matrix is None:
             return []
         q = l2_normalize(vector)
-        ids = [cid for cid in self._vectors if cid != exclude_cluster_id]
-        if not ids:
+        sims = self._matrix[: self._size] @ q
+        k = min(limit + (1 if exclude_cluster_id in self._id_to_row else 0), self._size)
+        if k <= 0:
             return []
-        mat = np.vstack([self._vectors[cid] for cid in ids])
-        sims = mat @ q
-        top_idx = np.argsort(-sims)[:limit]
-        return [
-            NeighborHit(item_id=ids[i], score=float(sims[i]), payload=self._meta[ids[i]])
-            for i in top_idx
-        ]
+        if k < self._size:
+            cand_idx = np.argpartition(-sims, k - 1)[:k]
+            top_idx = cand_idx[np.argsort(-sims[cand_idx])]
+        else:
+            top_idx = np.argsort(-sims)
+
+        hits: list[NeighborHit] = []
+        for i in top_idx:
+            cid = self._row_to_id[int(i)]
+            if cid == exclude_cluster_id:
+                continue
+            hits.append(NeighborHit(item_id=cid, score=float(sims[int(i)]), payload=self._meta[cid]))
+            if len(hits) >= limit:
+                break
+        return hits
 
 
 class QdrantCentroidIndex:

@@ -49,7 +49,7 @@ def main() -> None:
     # 1. Sweep high_threshold and update_mode ONLY on dev_set_v1.json (Protocol a)
     print(f"Sweeping incremental clustering thresholds on dev_set_v1.json ({len(records)} chronological records)...")
     sweep_rows: list[dict] = []
-    high_grid = [0.44, 0.46, 0.48, 0.50, 0.52, 0.54, 0.56, 0.58, 0.60, 0.62]
+    high_grid = [0.40, 0.42, 0.44, 0.46, 0.48, 0.50, 0.52, 0.54, 0.56, 0.58, 0.60]
 
     for mode in ("running_mean", "decay_weighted"):
         for high_t in high_grid:
