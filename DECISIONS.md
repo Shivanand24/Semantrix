@@ -66,3 +66,26 @@
 - **Reasons:** Union-Find cleanly handles multi-hop redirect chains (`341` multi-node components in `softwareengineering.stackexchange.com`); truncating long code blocks preserves natural-language intent within tight embedding token budgets while keeping minimal code cues.
 - **Trade-offs Accepted:** Transitive closure assumes `A~B` and `B~C` implies `A~C` (true for broad mega-hubs only approximately, hence capping pairs per component in eval/dev); truncating `<pre>` blocks drops long code snippets.
 - **Alternatives Rejected:** Keeping raw directional links only (misses transitive equivalence); stripping all code blocks or leaving raw code untruncated.
+
+
+---
+
+## ADR-007: Embedding Library & Model (`fastembed` + `sentence-transformers/all-MiniLM-L6-v2`)
+- **Date:** 2026-12-02
+- **Phase:** Phase 2
+- **Context:** Semantrix needs fast CPU-friendly 384d embeddings without PyTorch Docker bloat, and Stack Exchange posts exhibit `19.2%` >256 tokens and `2.9%` >512 tokens.
+- **Decision:** Use `fastembed` (`0.9.1`, ONNX Runtime) with `sentence-transformers/all-MiniLM-L6-v2` (`dim=384`, `max_tokens=256`, L2-normalized), over `BAAI/bge-small-en-v1.5` (`max_tokens=512`) and PyTorch `sentence-transformers`.
+- **Reasons:** Head-to-head benchmarking (`eval/phase2_results.json`) showed `all-MiniLM-L6-v2` runs **4.66x faster on CPU** (`38.2` vs `8.2` records/sec), scores higher held-out F1 (`0.7265` vs `0.7128`) and Precision (`0.7120` vs `0.6095`), and cuts hard-negative FPR nearly in half (`40.0%` vs `72.2%`). Title + opening body fits within 256 tokens for 80.8% of posts and avoids tail noise on the rest.
+- **Trade-offs Accepted:** `19.2%` of long questions are truncated past 256 word-pieces (mitigated by Phase 1's 240-char code-block truncation keeping natural-language intent at the front).
+- **Alternatives Rejected:** `BAAI/bge-small-en-v1.5` (4.66x slower on CPU and overly compressed cosine distribution leading to 72.2% hard-negative FPR); PyTorch `sentence-transformers` (1.5–3GB+ container overhead).
+
+---
+
+## ADR-008: Default Similarity Threshold (`0.44`) & Stratified `10,000`-Record Working Subset
+- **Date:** 2026-12-02
+- **Phase:** Phase 2
+- **Context:** Full CPU embedding of 63,423 questions at `38.2 rec/s` takes ~28 minutes, and flat cosine duplicate detection needs a non-arbitrary working threshold.
+- **Decision:** (1) Set the initial flat-detector default cosine threshold to `0.44` based strictly on the `eval/dev_set_v1.json` sweep (`F1=0.7970`); (2) index a stratified `10,000`-record chronological working subset (`data/processed/working_10k.jsonl`) into Qdrant that retains **100% of all duplicate-component, eval, and dev posts** plus uniformly sampled chronological background questions.
+- **Reasons:** Keeps full CPU embedding + Qdrant indexing under 5 minutes and keeps vector storage lightweight for free-tier Phase 9 hosting while retaining every duplicate relationship in the dump.
+- **Trade-offs Accepted:** Background density of non-duplicate distractor posts is ~1/6th of the raw 63k corpus (documented explicitly; full 63k indexing remains a simple config flag change).
+- **Alternatives Rejected:** Tuning thresholds on `eval_set_v1.json` (data leakage); spending ~30 min embedding all 63,423 records synchronously on CPU before testing clustering logic.

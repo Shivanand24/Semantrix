@@ -39,4 +39,6 @@ npm run build
 
 | Date | Phase / Pipeline Version | Eval Set | Precision | Recall | F1 | % LLM Escalated | Notes |
 |---|---|---|---|---|---|---|---|
-| *Pending Phase 2* | — | `eval/eval_set_v1.json` | — | — | — | — | Baseline & embedding sweeps run in Phase 2 |
+| 2026-12-02 | Phase 2 — TF-IDF Baseline (`ngram=(1,2)`, `thresh=0.02`) | `eval/eval_set_v1.json` | `0.5459` | `0.8417` | `0.6623` | `0%` | Tuned on `dev_set_v1.json`; `hard_neg_fpr=0.8778`, `opp_fpr=0.7931` |
+| 2026-12-02 | Phase 2 — Flat `fastembed` (`bge-small-en-v1.5`, `thresh=0.70`) | `eval/eval_set_v1.json` | `0.6095` | `0.8583` | `0.7128` | `0%` | Tuned on `dev_set_v1.json`; `hard_neg_fpr=0.7222`, `opp_fpr=0.5172` |
+| 2026-12-02 | Phase 2 — Flat `fastembed` (`all-MiniLM-L6-v2`, `thresh=0.44`) | `eval/eval_set_v1.json` | `0.7120` | `0.7417` | `0.7265` | `0%` | **Selected baseline**; `hard_neg_fpr=0.4000`, `opp_fpr=0.2759`, `38.2 rec/s` |

@@ -12,3 +12,10 @@
 - Validated on `ai.stackexchange.com` (`37.1 MB`, 12,380 questions, 101 duplicate links) and demoted it to a fast smoke-test fixture after observing label sparsity.
 - Downloaded and processed `softwareengineering.stackexchange.com` (`363 MB` `.7z`, 63,423 questions, 2,469 valid duplicate links across 1,191 components) into `data/processed/questions.jsonl`, frozen `eval/eval_set_v1.json` (300 pairs), and `eval/dev_set_v1.json` (300 pairs) with 0 overlapping posts across splits.
 - Locked Phase 1 ADRs in `DECISIONS.md` (ADR-004 dataset selection, ADR-005 strict duplicate-equivalence granularity + Phase 5 synthetic/adversarial primary test strategy, ADR-006 duplicate chain resolution & text cleaning) and documented data model + Phase 1 stats in `ARCHITECTURE.md`, `TESTING.md`, and `AI_BUILD_LOG.md`.
+
+
+## Phase 2 — Embedding Pipeline, Qdrant Indexing & Baselines (2026-12-02)
+- Implemented `FastEmbedder` (`semantrix_core/embedder.py` with L2 normalization and unpadded tokenizer truncation checks), `TfidfDuplicateScorer` + metrics/sweeps (`semantrix_core/baselines.py`), and `QdrantVectorStore` (`semantrix_core/vector_store.py`).
+- Benchmarked `BAAI/bge-small-en-v1.5` (`8.2 rec/s`, held-out F1 `0.7128`) vs `sentence-transformers/all-MiniLM-L6-v2` (`38.2 rec/s`, held-out F1 `0.7265`, hard-negative FPR `40.0%` vs TF-IDF's `87.8%` at F1 `0.6623`).
+- Embedded and indexed the stratified 10,000-record chronological working set (`working_10k.jsonl`) into Qdrant (`semantrix_records`: `10,000` points in `4.73s`) with local `.npz` vector caching.
+- Added `PERFORMANCE.md`, ADR-007 & ADR-008 in `DECISIONS.md`, Section 3 in `ARCHITECTURE.md`, Entries 005–006 in `AI_BUILD_LOG.md`, and Phase 2 results in `TESTING.md`.

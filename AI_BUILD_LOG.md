@@ -26,3 +26,16 @@
 - **Asked / Explored:** Diagnosed why `resolved_duplicate_pairs` hit 42,434 from only 2,469 links and why an initial pair-target split overshot 120 eval positives to 232.
 - **Suggested & Modified:** Found a 269-question catch-all hub component (`"Comments are a code smell"`, 36,046 pairs alone) plus multiple 17–33-question hubs. Implemented `split_components_disjoint` with `max_pairs_per_component=2` and verified `0` overlapping post IDs between `eval/eval_set_v1.json` and `eval/dev_set_v1.json`.
 - **Learned / Why:** Union-Find transitive closure turns star-shaped Stack Exchange duplicate hubs into quadratic pair counts; capping pairs per component while isolating components across splits prevents both mega-hub skew and transitive data leakage.
+
+
+## Entry 005 — Fixing `fastembed` Tokenizer Padding Skew & Fair TF-IDF Baseline Tuning
+- **Date:** 2026-12-02 (Phase 2)
+- **Asked / Explored:** First benchmark run reported `p50=512 / >256=100%` for `bge-small` and `TF-IDF dev best thresh=0.10 (F1=0.4923)`.
+- **Suggested & Modified:** Discovered `fastembed`'s internal tokenizer had truncation & padding pre-enabled, inflating all sequence lengths to max length; cloned the tokenizer via `Tokenizer.from_str()` with `no_truncation()` + `no_padding()` to get true token lengths (`p50=145`, `p95=434`, `19.2% > 256`). Also extended the threshold sweep grid down to `0.02` so TF-IDF wasn't penalized as a strawman (raising TF-IDF held-out F1 from `0.3820` to `0.6623`, while exposing its `87.8%` hard-negative FPR).
+- **Learned / Why:** Always sanity-check baseline tuning ranges and tokenizer instrumentation—unfair grids and padded tokenizer lengths distort comparisons in opposite directions.
+
+## Entry 006 — Model Selection & Stratified 10k Working Set
+- **Date:** 2026-12-02 (Phase 2)
+- **Asked / Explored:** Compared `BAAI/bge-small-en-v1.5` vs `sentence-transformers/all-MiniLM-L6-v2` on CPU speed and `dev_set_v1.json`, and extrapolated full 63k embedding cost (~28–128 minutes depending on model).
+- **Suggested & Modified:** Selected `all-MiniLM-L6-v2` (`38.2 rec/s`, `0.7265` held-out F1, `40.0%` hard-neg FPR vs `bge-small`'s `8.2 rec/s`, `0.7128` F1, `72.2%` hard-neg FPR) and indexed a stratified 10,000-record chronological subset retaining 100% of duplicate-component and eval/dev questions.
+- **Learned / Why:** Longer context (`512` vs `256`) didn't beat `MiniLM` here because `bge-small`'s compressed cosine space inflated hard-negative false positives, while `MiniLM` gave 4.66x higher throughput and cleaner separation.

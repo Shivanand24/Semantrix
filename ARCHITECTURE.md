@@ -42,8 +42,13 @@ Every Stack Exchange question (`PostTypeId="1"` only; answers `PostTypeId="2"` a
 - `PostLinks.xml` (`LinkTypeId="3"` only) is resolved via Union-Find into connected duplicate components.
 - Disjoint splits (`eval_set_v1.json`, `dev_set_v1.json`, working stream) are partitioned at the **connected-component level** with per-component pair capping (`max_pairs_per_component=2`) so neither transitive chains nor mega-hub components leak across or skew splits.
 
-## 3. Embedding & Vector Storage
-*To be filled in Phase 2.*
+## 3. Embedding & Vector Storage (Phase 2)
+
+- **Embedding Pipeline (`backend/semantrix_core/embedder.py`):** `FastEmbedder` wraps `fastembed.TextEmbedding` (`sentence-transformers/all-MiniLM-L6-v2`, ONNX Runtime, 384d) and enforces explicit L2 unit normalization (`float32`) on every batch so cosine similarity equals dot product.
+- **Token Budget:** `clean_text` (`Title + truncated Body`) has `p50=145` and `p95=434` tokens (`19.2%` exceed 256 tokens). Keeping titles and opening explanations first ensures core question intent survives within the 256-token window.
+- **Qdrant Collections (`backend/semantrix_core/vector_store.py`):**
+  - `semantrix_records`: 384d Cosine collection storing deterministic UUIDv5 point IDs (`uuid5(NAMESPACE_DNS, "semantrix:record:{id}")`) with minimal payloads (`record_id`, `title`, `creation_date`).
+  - Local vector cache (`data/processed/embeddings_minilm_10k.npz`, gitignored) stores `(ids, vectors)` for fast Phase 3–5 chronological replay and deterministic Qdrant reconstruction.
 
 ## 4. Incremental Clustering Algorithm
 *To be filled in Phase 3.*

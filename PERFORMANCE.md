@@ -1,0 +1,34 @@
+# Performance & Benchmark Measurements
+
+> Every number recorded here was measured directly on the target hardware (Windows, 16GB RAM, CPU-only, no GPU) via `backend/scripts/run_phase2_eval.py`.
+
+## Phase 2 — Embedding Throughput, Token Lengths & Baseline Accuracy
+
+### 1. Token Length & Silent Truncation Exposure (`2,000`-question sample from `questions.jsonl`)
+Measured with unpadded/untruncated cloned `fastembed` tokenizers:
+- **p50 tokens:** `145`
+- **p95 tokens:** `434`
+- **Max observed tokens:** `1,495`
+- **Exceeding 256 tokens (`all-MiniLM-L6-v2` limit):** `19.2%`
+- **Exceeding 512 tokens (`bge-small-en-v1.5` limit):** `2.9%`
+
+### 2. CPU Embedding & Qdrant Indexing Throughput
+- **`sentence-transformers/all-MiniLM-L6-v2` (ONNX via `fastembed`, 384d):**
+  - 500-record benchmark: `38.2 records/sec` (`13.07s`)
+  - Full 10,000-record stratified working subset (`working_10k.jsonl`): `38.37 records/sec` (`260.64s`), cached to `embeddings_minilm_10k.npz`
+  - Qdrant batch upsert (`10,000` points, `batch_size=256`): `4.73s` (`~2,114 points/sec`)
+- **`BAAI/bge-small-en-v1.5` (ONNX via `fastembed`, 384d):** `8.2 records/sec` (`60.66s` for 500 records)
+- **TF-IDF (`ngram=(1,2)`, `min_df=2`, `max_df=0.95`):** fit on 63,423 questions in `24.59s`
+
+### 3. Held-Out Evaluation Set (`eval/eval_set_v1.json`, 300 pairs — thresholds tuned ONLY on `eval/dev_set_v1.json`)
+
+| Model / Method | Dev Best Threshold | Dev F1 | Held-Out Precision | Held-Out Recall | Held-Out F1 | Hard-Neg FPR | Opposite-Intent FPR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| TF-IDF Baseline (1-2gram cosine) | `0.02` | `0.6795` | `0.5459` | `0.8417` | `0.6623` | `0.8778` | `0.7931` |
+| `BAAI/bge-small-en-v1.5` (fastembed ONNX) | `0.70` | `0.7533` | `0.6095` | `0.8583` | `0.7128` | `0.7222` | `0.5172` |
+| `sentence-transformers/all-MiniLM-L6-v2` (fastembed ONNX) | `0.44` | `0.7970` | `0.7120` | `0.7417` | `0.7265` | `0.4000` | `0.2759` |
+
+### Key Takeaways
+1. `all-MiniLM-L6-v2` (ONNX) outperforms `bge-small-en-v1.5` on held-out F1 (`0.7265` vs `0.7128`), held-out Precision (`0.7120` vs `0.6095`), hard-negative FPR (`40.0%` vs `72.2%`), opposite-intent FPR (`27.6%` vs `51.7%`), and CPU speed (`4.66x` faster). Even though `19.2%` of posts exceed 256 tokens, titles + opening paragraphs carry the duplicate intent cleanly without the tail noise.
+2. Lexical TF-IDF (`0.6623` F1) gets `87.8%` false positives on hard negatives and `79.3%` on opposite-intent pairs because same-tag/same-topic questions share keywords regardless of meaning.
+3. The remaining `40.0%` hard-negative FPR and `27.6%` opposite-intent FPR for flat embeddings directly motivate Phase 3's ambiguous band and Phase 4's LLM adjudication.
