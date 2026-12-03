@@ -15,6 +15,12 @@ import {
   summarizeCluster,
 } from "@/lib/api";
 
+const STATUS_BADGE: Record<string, string> = {
+  active: "border-[#0f766e]/30 bg-[#ecfdf8] text-[#0f766e]",
+  merged: "border-[#1e40af]/30 bg-[#eff4ff] text-[#1e40af]",
+  split: "border-[#b45309]/30 bg-[#fffbeb] text-[#b45309]",
+};
+
 export default function ClusterDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -69,9 +75,9 @@ export default function ClusterDetailPage() {
   if (detailQuery.isError || !detailQuery.data) {
     return (
       <div className="space-y-4">
-        <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200">
+        <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#526375] hover:text-[#0f1d2c]">
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Cluster Browser
+          Back to cluster registry
         </Link>
         <ErrorBanner
           title={`Failed to load cluster ${clusterId}`}
@@ -90,37 +96,51 @@ export default function ClusterDetailPage() {
 
   return (
     <div className="space-y-6">
-      <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200">
+      <Link
+        href="/"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#526375] transition-colors hover:text-[#1e40af]"
+      >
         <ArrowLeft className="h-3.5 w-3.5" />
-        Back to Cluster Browser
+        Back to cluster registry
       </Link>
 
-      {/* Cluster Header */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-emerald-300">
+      {/* Cluster Specimen Header */}
+      <section className="rounded border border-[#d6dfe8] bg-white p-6">
+        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-start">
+          <div className="max-w-3xl space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs">
+              <span
+                className={`rounded border px-2 py-0.5 font-medium capitalize ${
+                  STATUS_BADGE[cluster.status] ?? "border-[#d6dfe8] bg-[#f4f6f9] text-[#334455]"
+                }`}
+              >
                 {cluster.status}
               </span>
-              <span className="font-mono text-slate-400">{cluster.id}</span>
-              <span className="text-slate-500">·</span>
-              <span className="text-slate-300">Size: {cluster.size}</span>
-              <span className="text-slate-500">·</span>
-              <span className="text-emerald-300">Confidence: {(cluster.confidence * 100).toFixed(1)}%</span>
+              <span className="font-mono text-[#526375]">{cluster.id}</span>
+              <span className="rounded border border-[#d6dfe8] bg-[#f4f6f9] px-2 py-0.5 font-mono text-[#0f1d2c]">
+                {cluster.size} records
+              </span>
+              <span className="rounded border border-[#d6dfe8] bg-[#f4f6f9] px-2 py-0.5 font-mono text-[#0f766e]">
+                {(cluster.confidence * 100).toFixed(1)}% confidence
+              </span>
             </div>
-            <h1 className="text-xl font-semibold text-slate-100">{cluster.label || "(Unlabeled cluster)"}</h1>
-            {cluster.summary && <p className="text-sm text-slate-300">{cluster.summary}</p>}
+
+            <h1 className="font-display text-2xl font-semibold leading-snug text-[#0f1d2c]">
+              {cluster.label || "(Unlabeled cluster)"}
+            </h1>
+            {cluster.summary && (
+              <p className="max-w-[74ch] text-sm leading-relaxed text-[#334455]">{cluster.summary}</p>
+            )}
           </div>
 
           <button
             type="button"
             disabled={summarizeMutation.isPending || members.length === 0}
             onClick={() => summarizeMutation.mutate()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-500/15 px-3.5 py-2 text-xs font-medium text-violet-200 hover:bg-violet-500/25 disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded bg-[#1e40af] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1e3a8a] disabled:opacity-50"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            {summarizeMutation.isPending ? "Summarizing..." : "Summarize with LLM"}
+            {summarizeMutation.isPending ? "Summarizing cluster..." : "Summarize with LLM"}
           </button>
         </div>
 
@@ -131,59 +151,65 @@ export default function ClusterDetailPage() {
         )}
       </section>
 
-      {/* Human-in-the-Loop Admin Controls */}
+      {/* Primary Visual Stage: Cosine Threshold & Side-by-Side Evidence */}
+      <EvidenceViewer medoid={medoid} selectedMember={activeMember} llmCall={matchingLlm} />
+
+      {/* Human-in-the-Loop Boundary Controls */}
       {cluster.status === "active" && (
-        <section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <section className="space-y-4 rounded border border-[#d6dfe8] bg-white p-5">
+          <div className="flex flex-col justify-between gap-3 border-b border-[#edf1f6] pb-4 sm:flex-row sm:items-center">
             <div>
-              <h2 className="text-base font-semibold">Human-in-the-Loop Controls</h2>
-              <p className="text-xs text-slate-400">
-                Review nearest centroid suggestions or manually override cluster boundaries (logged in `cluster_events`).
+              <h2 className="font-display text-lg font-semibold text-[#0f1d2c]">Boundary Overrides</h2>
+              <p className="text-xs text-[#526375]">
+                Review nearest centroid merge candidates or manually adjust boundaries. Actions are logged in{" "}
+                <code className="text-[#0f1d2c]">cluster_events</code>.
               </p>
             </div>
             <button
               type="button"
               disabled={splitMutation.isPending || cluster.size < 2}
               onClick={() => splitMutation.mutate()}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/25 disabled:opacity-40"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded border border-[#b45309]/40 bg-[#fffbeb] px-3.5 py-2 text-xs font-medium text-[#b45309] transition-colors hover:bg-[#fef3c7] disabled:opacity-40"
             >
               <Scissors className="h-3.5 w-3.5" />
-              {splitMutation.isPending ? "Splitting..." : "Manual 2-Means Split"}
+              {splitMutation.isPending ? "Splitting cluster..." : "Split cluster (2-means)"}
             </button>
           </div>
 
           {suggested_merges.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-slate-300">System Merge Candidates (Nearest Centroids):</p>
-              <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+            <div className="space-y-2.5">
+              <p className="text-xs font-medium text-[#334455]">Nearest centroid merge candidates</p>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 {suggested_merges.map((cand) => (
                   <div
                     key={cand.cluster_id}
-                    className="flex flex-col justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs"
+                    className="flex flex-col justify-between gap-3 rounded border border-[#d6dfe8] bg-[#f4f6f9] p-3.5 text-xs"
                   >
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-slate-400">{cand.cluster_id}</span>
+                        <span className="font-mono text-[#526375]">{cand.cluster_id}</span>
                         <span
-                          className={`rounded-full px-2 py-0.5 font-mono text-[10px] ${
+                          className={`rounded border px-2 py-0.5 font-mono text-[11px] font-medium ${
                             cand.recommended
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : "bg-slate-800 text-slate-300"
+                              ? "border-[#0f766e]/30 bg-[#ecfdf8] text-[#0f766e]"
+                              : "border-[#d6dfe8] bg-white text-[#334455]"
                           }`}
                         >
                           cos={cand.similarity.toFixed(3)}
                         </span>
                       </div>
-                      <p className="line-clamp-2 font-medium text-slate-200">{cand.label || "(Unlabeled)"}</p>
+                      <p className="line-clamp-2 font-medium text-[#0f1d2c]">
+                        {cand.label || "(Unlabeled)"}
+                      </p>
                     </div>
                     <button
                       type="button"
                       disabled={mergeMutation.isPending}
                       onClick={() => mergeMutation.mutate(cand.cluster_id)}
-                      className="inline-flex items-center justify-center gap-1 rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:bg-sky-500/20 disabled:opacity-40"
+                      className="inline-flex items-center justify-center gap-1.5 rounded border border-[#1e40af]/40 bg-white px-3 py-1.5 text-xs font-medium text-[#1e40af] transition-colors hover:bg-[#eff4ff] disabled:opacity-40"
                     >
-                      <GitMerge className="h-3 w-3" />
-                      Merge Into This
+                      <GitMerge className="h-3.5 w-3.5" />
+                      Merge into candidate
                     </button>
                   </div>
                 ))}
@@ -202,16 +228,17 @@ export default function ClusterDetailPage() {
               type="text"
               value={customTargetId}
               onChange={(e) => setCustomTargetId(e.target.value)}
-              placeholder="Or enter target cluster ID (e.g. cl_...)"
-              className="w-64 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500"
+              placeholder="Target cluster ID (e.g. cl_...)"
+              aria-label="Target cluster ID for manual merge"
+              className="w-64 rounded border border-[#d6dfe8] bg-[#f4f6f9] px-3 py-1.5 font-mono text-xs text-[#0f1d2c] placeholder:text-[#526375] focus:border-[#1e40af] focus:bg-white focus:outline-none"
             />
             <button
               type="submit"
               disabled={mergeMutation.isPending || !customTargetId.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-500/25 disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded border border-[#1e40af]/40 bg-[#eff4ff] px-3.5 py-1.5 text-xs font-medium text-[#1e40af] transition-colors hover:bg-[#dbeafe] disabled:opacity-40"
             >
               <GitMerge className="h-3.5 w-3.5" />
-              {mergeMutation.isPending ? "Merging..." : "Merge Into Target"}
+              {mergeMutation.isPending ? "Merging..." : "Merge into target"}
             </button>
           </form>
 
@@ -220,14 +247,15 @@ export default function ClusterDetailPage() {
         </section>
       )}
 
-      {/* Side-by-Side Evidence Viewer */}
-      <EvidenceViewer medoid={medoid} selectedMember={activeMember} llmCall={matchingLlm} />
-
-      {/* Members + Lifecycle Timeline */}
+      {/* Member Records & Lifecycle Audit Ledger */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
-          <h2 className="text-base font-semibold">Member Records ({members.length})</h2>
-          <div className="space-y-2">
+        <section className="overflow-hidden rounded border border-[#d6dfe8] bg-white">
+          <div className="border-b border-[#d6dfe8] bg-[#f4f6f9] px-5 py-3">
+            <h2 className="font-display text-base font-semibold text-[#0f1d2c]">
+              Member records ({members.length})
+            </h2>
+          </div>
+          <div className="divide-y divide-[#edf1f6]">
             {members.map((m) => {
               const isSelected = activeMember?.id === m.id;
               const isMedoid = medoid?.id === m.id;
@@ -236,41 +264,52 @@ export default function ClusterDetailPage() {
                   key={m.id}
                   type="button"
                   onClick={() => setSelectedMemberId(m.id)}
-                  className={`w-full rounded-lg border p-3 text-left transition-colors ${
+                  className={`w-full border-l-3 px-5 py-3.5 text-left transition-colors ${
                     isSelected
-                      ? "border-emerald-500/60 bg-emerald-950/20"
-                      : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                      ? "border-l-[#1e40af] bg-[#eff4ff]/50"
+                      : "border-l-transparent hover:bg-[#f9fbfd]"
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-mono text-slate-400">
-                      {m.id} {isMedoid && <span className="ml-1 text-emerald-300">(Medoid)</span>}
+                    <span className="font-mono text-[#526375]">
+                      {m.id}
+                      {isMedoid && (
+                        <span className="ml-2 rounded border border-[#0f766e]/30 bg-[#ecfdf8] px-1.5 py-0.5 text-[10px] font-medium text-[#0f766e]">
+                          Medoid
+                        </span>
+                      )}
                     </span>
-                    <span className="font-mono text-slate-300">
-                      {m.assignment_method} · cos={m.similarity_score !== null ? m.similarity_score.toFixed(3) : "—"}
+                    <span className="font-mono text-[#334455]">
+                      {m.assignment_method} | cos={m.similarity_score !== null ? m.similarity_score.toFixed(3) : "—"}
                     </span>
                   </div>
-                  <p className="mt-1 text-sm font-medium text-slate-100">{m.title}</p>
+                  <p className="mt-1 text-sm font-medium text-[#0f1d2c]">{m.title}</p>
                 </button>
               );
             })}
           </div>
         </section>
 
-        <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
-          <h2 className="text-base font-semibold">Lifecycle Event Log ({events.length})</h2>
-          <div className="space-y-2">
+        <section className="overflow-hidden rounded border border-[#d6dfe8] bg-white">
+          <div className="border-b border-[#d6dfe8] bg-[#f4f6f9] px-5 py-3">
+            <h2 className="font-display text-base font-semibold text-[#0f1d2c]">
+              Lifecycle event log ({events.length})
+            </h2>
+          </div>
+          <div className="divide-y divide-[#edf1f6]">
             {events.map((ev) => (
-              <div key={ev.id} className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-amber-300">
+              <div key={ev.id} className="px-5 py-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="rounded border border-[#b45309]/30 bg-[#fffbeb] px-2 py-0.5 font-mono text-[11px] font-medium text-[#b45309]">
                     {ev.event_type}
                   </span>
-                  <span className="text-slate-500">{new Date(ev.created_at).toLocaleString()}</span>
+                  <span className="font-mono text-[11px] text-[#526375]">
+                    {new Date(ev.created_at).toLocaleString()}
+                  </span>
                 </div>
-                <p className="mt-1.5 text-slate-200">{ev.reason}</p>
+                <p className="mt-2 leading-relaxed text-[#0f1d2c]">{ev.reason}</p>
                 {ev.evidence && (
-                  <pre className="mt-2 overflow-x-auto rounded bg-slate-900 p-2 font-mono text-[11px] text-slate-400">
+                  <pre className="mt-2 overflow-x-auto rounded border border-[#d6dfe8] bg-[#f4f6f9] p-2.5 font-mono text-[11px] text-[#334455]">
                     {JSON.stringify(ev.evidence, null, 2)}
                   </pre>
                 )}

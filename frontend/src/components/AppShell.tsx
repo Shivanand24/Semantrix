@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Activity, BarChart3, Layers, PlayCircle } from "lucide-react";
+import { BarChart3, Layers, PlayCircle } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -23,59 +23,98 @@ export function AppShell({ children }: { children: ReactNode }) {
   });
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
-      <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-6">
-            <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight text-slate-100">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/20 text-xs font-bold text-emerald-300 ring-1 ring-emerald-500/40">
-                Sx
-              </span>
-              <span>Semantrix</span>
+    <div className="flex min-h-screen flex-col bg-[#f4f6f9] text-[#0f1d2c]">
+      <header className="sticky top-0 z-20 border-b border-[#d6dfe8] bg-white/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 sm:px-8">
+          <div className="flex items-center gap-8">
+            <Link
+              href="/"
+              className="group flex items-center gap-2.5 py-3.5 text-[#0f1d2c] focus-visible:rounded"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 28 28"
+                className="h-7 w-7 shrink-0 text-[#0f1d2c]"
+                fill="none"
+              >
+                <rect
+                  x="1.5"
+                  y="1.5"
+                  width="25"
+                  height="25"
+                  rx="4"
+                  className="fill-[#f4f6f9] stroke-[#b4c2d0]"
+                  strokeWidth="1.5"
+                />
+                <circle cx="10.5" cy="11.5" r="4.5" className="stroke-[#1e40af]" strokeWidth="1.75" />
+                <circle cx="17.5" cy="16.5" r="4.5" className="stroke-[#0f766e]" strokeWidth="1.75" />
+                <circle cx="14" cy="14" r="1.5" className="fill-[#b45309]" />
+              </svg>
+              <span className="font-display text-lg font-semibold tracking-tight">Semantrix</span>
             </Link>
 
-            <nav aria-label="Primary navigation" className="flex items-center gap-1">
+            <nav aria-label="Primary navigation" className="flex items-center gap-1 sm:gap-2">
               {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-                const active = href === "/" ? pathname === "/" || pathname.startsWith("/clusters") : pathname.startsWith(href);
+                const active =
+                  href === "/" ? pathname === "/" || pathname.startsWith("/clusters") : pathname.startsWith(href);
                 return (
                   <Link
                     key={href}
                     href={href}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
+                    aria-current={active ? "page" : undefined}
+                    className={`relative inline-flex items-center gap-1.5 px-3 py-4 text-xs font-medium transition-colors sm:text-sm ${
                       active
-                        ? "bg-slate-800 text-emerald-300"
-                        : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+                        ? "text-[#1e40af]"
+                        : "text-[#526375] hover:text-[#0f1d2c]"
                     }`}
                   >
-                    <Icon className="h-4 w-4" />
+                    <Icon className="h-4 w-4 shrink-0" />
                     <span>{label}</span>
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-2 bottom-0 h-0.5 bg-[#1e40af]"
+                      />
+                    )}
                   </Link>
                 );
               })}
             </nav>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
-            <Activity className="h-3.5 w-3.5 text-slate-400" />
+          <div className="flex items-center gap-2.5 py-2 text-xs">
             {isLoading ? (
-              <span className="text-slate-400">Checking API...</span>
+              <span className="inline-flex items-center gap-2 text-[#526375]">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-[#b4c2d0]" />
+                Checking backend status
+              </span>
             ) : isError ? (
-              <span className="rounded-full border border-rose-500/40 bg-rose-500/10 px-2.5 py-0.5 text-rose-300">
-                API Offline
+              <span className="inline-flex items-center gap-2 rounded border border-[#b91c1c]/30 bg-[#fef2f2] px-2.5 py-1 font-medium text-[#b91c1c]">
+                <span className="h-2 w-2 rounded-full bg-[#b91c1c]" />
+                Backend offline
               </span>
             ) : (
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-emerald-300">
-                API Online · {health?.sqlite_journal_mode?.toUpperCase()} · {health?.centroid_backend ?? "Ready"}
+              <span className="inline-flex items-center gap-2 rounded border border-[#d6dfe8] bg-[#f4f6f9] px-2.5 py-1 text-[#334455]">
+                <span className="h-2 w-2 rounded-full bg-[#0f766e]" />
+                <span className="font-medium text-[#0f1d2c]">API online</span>
+                <span className="font-mono text-[11px] text-[#526375]">
+                  {health?.sqlite_journal_mode?.toUpperCase()} / {health?.centroid_backend ?? "Ready"}
+                </span>
               </span>
             )}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-8">{children}</main>
 
-      <footer className="border-t border-slate-900 px-4 py-4 text-center text-xs text-slate-500">
-        Semantrix — Incremental Semantic Deduplication. Only ambiguous records (0.32 ≤ sim &lt; 0.46) leave the machine when a hosted LLM provider is enabled.
+      <footer className="border-t border-[#d6dfe8] bg-white px-4 py-4 text-xs text-[#526375] sm:px-8">
+        <div className="mx-auto flex max-w-7xl flex-col justify-between gap-2 sm:flex-row sm:items-center">
+          <p>Semantrix — Incremental semantic clustering and duplicate adjudication.</p>
+          <p className="font-mono text-[11px]">
+            External LLM boundary: only ambiguous matches (0.32 ≤ cos &lt; 0.46) leave local compute when enabled.
+          </p>
+        </div>
       </footer>
     </div>
   );

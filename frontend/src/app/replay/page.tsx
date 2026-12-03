@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Play, RotateCcw, Send, Square } from "lucide-react";
+import { Play, RotateCcw, Send, Square } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -16,11 +16,11 @@ interface ReplayEventEntry {
 }
 
 const DECISION_STYLE: Record<string, string> = {
-  assigned: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
-  llm_assigned: "border-violet-500/30 bg-violet-500/10 text-violet-300",
-  ambiguous_new: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-  new_cluster: "border-sky-500/30 bg-sky-500/10 text-sky-300",
-  duplicate_idempotent: "border-slate-600 bg-slate-800 text-slate-300",
+  assigned: "border-[#0f766e]/30 bg-[#ecfdf8] text-[#0f766e]",
+  llm_assigned: "border-[#1e40af]/30 bg-[#eff4ff] text-[#1e40af]",
+  ambiguous_new: "border-[#b45309]/30 bg-[#fffbeb] text-[#b45309]",
+  new_cluster: "border-[#334455]/30 bg-[#f4f6f9] text-[#334455]",
+  duplicate_idempotent: "border-[#d6dfe8] bg-[#edf1f6] text-[#526375]",
 };
 
 export default function LiveReplayPage() {
@@ -91,7 +91,9 @@ export default function LiveReplayPage() {
     });
 
     es.onerror = () => {
-      setStreamError("Live SSE connection lost or backend unreachable. Check that FastAPI is running on " + API_URL);
+      setStreamError(
+        "Live SSE connection lost or backend unreachable. Check that FastAPI is running on " + API_URL
+      );
       es.close();
       sourceRef.current = null;
       setIsStreaming(false);
@@ -121,23 +123,25 @@ export default function LiveReplayPage() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Live Chronological Ingestion &amp; Replay</h1>
-        <p className="text-sm text-slate-400">
-          Stream Stack Exchange questions chronologically over Server-Sent Events (SSE) and watch clusters form, merge, split, and escalate ambiguous cases.
+      <div className="max-w-3xl space-y-1">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-[#0f1d2c]">
+          Live Chronological Replay
+        </h1>
+        <p className="text-sm leading-relaxed text-[#526375]">
+          Stream Stack Exchange records in chronological order over Server-Sent Events and observe cluster formation, merges, splits, and ambiguous LLM escalations as they happen.
         </p>
       </div>
 
-      {/* Controls */}
-      <section className="flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+      {/* Replay Control Deck */}
+      <section className="space-y-4 rounded border border-[#d6dfe8] bg-white p-5">
         <div className="flex flex-wrap items-end gap-4">
-          <label className="flex flex-col gap-1 text-xs text-slate-300">
-            <span>Batch Size</span>
+          <label className="flex flex-col gap-1.5 text-xs font-medium text-[#334455]">
+            <span>Batch size</span>
             <select
               value={limit}
               disabled={isStreaming}
               onChange={(e) => setLimit(Number(e.target.value))}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100"
+              className="rounded border border-[#d6dfe8] bg-[#f4f6f9] px-3 py-2 text-xs text-[#0f1d2c] focus:border-[#1e40af] focus:bg-white focus:outline-none disabled:opacity-50"
             >
               <option value={25}>25 records</option>
               <option value={50}>50 records</option>
@@ -146,27 +150,27 @@ export default function LiveReplayPage() {
             </select>
           </label>
 
-          <label className="flex flex-col gap-1 text-xs text-slate-300">
-            <span>Pace (Delay)</span>
+          <label className="flex flex-col gap-1.5 text-xs font-medium text-[#334455]">
+            <span>Stream pace</span>
             <select
               value={delayMs}
               disabled={isStreaming}
               onChange={(e) => setDelayMs(Number(e.target.value))}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100"
+              className="rounded border border-[#d6dfe8] bg-[#f4f6f9] px-3 py-2 text-xs text-[#0f1d2c] focus:border-[#1e40af] focus:bg-white focus:outline-none disabled:opacity-50"
             >
-              <option value={40}>Fast (40ms)</option>
-              <option value={120}>Demo (120ms)</option>
-              <option value={350}>Slow (350ms)</option>
+              <option value={40}>Fast (40 ms)</option>
+              <option value={120}>Demo (120 ms)</option>
+              <option value={350}>Slow (350 ms)</option>
             </select>
           </label>
 
-          <label className="inline-flex items-center gap-2 pb-2 text-xs text-slate-300">
+          <label className="inline-flex items-center gap-2 pb-2 text-xs font-medium text-[#334455]">
             <input
               type="checkbox"
               checked={resetFirst}
               disabled={isStreaming}
               onChange={(e) => setResetFirst(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-700 bg-slate-950 accent-emerald-500"
+              className="h-4 w-4 rounded border-[#b4c2d0] accent-[#1e40af]"
             />
             Reset state before replay
           </label>
@@ -176,19 +180,19 @@ export default function LiveReplayPage() {
               <button
                 type="button"
                 onClick={startReplay}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+                className="inline-flex items-center gap-1.5 rounded bg-[#1e40af] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1e3a8a]"
               >
                 <Play className="h-3.5 w-3.5" />
-                Start Replay
+                Start replay
               </button>
             ) : (
               <button
                 type="button"
                 onClick={stopReplay}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400"
+                className="inline-flex items-center gap-1.5 rounded bg-[#b45309] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#92400e]"
               >
                 <Square className="h-3.5 w-3.5" />
-                Stop Stream
+                Stop stream
               </button>
             )}
 
@@ -196,118 +200,133 @@ export default function LiveReplayPage() {
               type="button"
               disabled={isStreaming || resetMutation.isPending}
               onClick={() => resetMutation.mutate()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded border border-[#d6dfe8] bg-[#f4f6f9] px-3.5 py-2 text-xs font-medium text-[#0f1d2c] transition-colors hover:bg-[#edf1f6] disabled:opacity-40"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Reset DB
+              Reset database
             </button>
           </div>
         </div>
 
-        {streamError && <ErrorBanner title="Replay stream error" error={new Error(streamError)} onRetry={startReplay} />}
-        {resetMutation.isError && <ErrorBanner title="Reset failed" error={resetMutation.error} />}
+        {streamError && (
+          <ErrorBanner title="Replay stream interrupted" error={new Error(streamError)} onRetry={startReplay} />
+        )}
+        {resetMutation.isError && <ErrorBanner title="Database reset failed" error={resetMutation.error} />}
         {completedCount !== null && (
-          <p className="text-xs text-emerald-300">
-            Replay complete: processed {completedCount} chronological records.
+          <p className="rounded border border-[#0f766e]/30 bg-[#ecfdf8] px-3.5 py-2 text-xs font-medium text-[#0f766e]">
+            Replay finished: processed {completedCount} chronological records.
           </p>
         )}
       </section>
 
-      {/* Live Counters */}
+      {/* Unified Live Counters Strip */}
       {liveStats && (
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
-            <p className="text-[11px] text-slate-400">Records</p>
-            <p className="mt-0.5 text-xl font-semibold">{liveStats.total_records}</p>
+        <section
+          aria-label="Live stream telemetry"
+          className="grid grid-cols-2 divide-y divide-[#d6dfe8] rounded border border-[#d6dfe8] bg-white sm:grid-cols-5 sm:divide-x sm:divide-y-0"
+        >
+          <div className="p-4">
+            <p className="text-xs text-[#526375]">Records</p>
+            <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#0f1d2c]">
+              {liveStats.total_records}
+            </p>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
-            <p className="text-[11px] text-slate-400">Active Clusters</p>
-            <p className="mt-0.5 text-xl font-semibold text-emerald-300">{liveStats.active_clusters}</p>
+          <div className="p-4">
+            <p className="text-xs text-[#526375]">Active clusters</p>
+            <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#0f766e]">
+              {liveStats.active_clusters}
+            </p>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
-            <p className="text-[11px] text-slate-400">Merges / Splits</p>
-            <p className="mt-0.5 text-xl font-semibold text-sky-300">
+          <div className="p-4">
+            <p className="text-xs text-[#526375]">Merges / Splits</p>
+            <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#1e40af]">
               {liveStats.merged_clusters} / {liveStats.split_clusters}
             </p>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
-            <p className="text-[11px] text-slate-400">LLM Calls</p>
-            <p className="mt-0.5 text-xl font-semibold text-violet-300">{liveStats.llm_total_calls}</p>
+          <div className="p-4">
+            <p className="text-xs text-[#526375]">LLM calls</p>
+            <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#b45309]">
+              {liveStats.llm_total_calls}
+            </p>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
-            <p className="text-[11px] text-slate-400">Est. LLM Cost</p>
-            <p className="mt-0.5 text-xl font-semibold text-amber-300">
+          <div className="p-4">
+            <p className="text-xs text-[#526375]">Est. LLM spend</p>
+            <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#0f1d2c]">
               ${liveStats.llm_total_estimated_cost_usd.toFixed(4)}
             </p>
           </div>
         </section>
       )}
 
+      {/* Workbench Grid: Stream Feed + Custom Probe */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Live Stream Feed */}
-        <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-5 lg:col-span-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold">Incoming Stream Decisions</h2>
+        <section className="overflow-hidden rounded border border-[#d6dfe8] bg-white lg:col-span-2">
+          <div className="flex items-center justify-between border-b border-[#d6dfe8] bg-[#f4f6f9] px-5 py-3.5">
+            <h2 className="font-display text-base font-semibold text-[#0f1d2c]">
+              Incoming Stream Decisions
+            </h2>
             {isStreaming && (
-              <span className="inline-flex items-center gap-1.5 text-xs text-emerald-300">
-                <span className="h-2 w-2 animate-ping rounded-full bg-emerald-400" />
+              <span className="inline-flex items-center gap-2 text-xs font-medium text-[#0f766e]">
+                <span className="h-2 w-2 animate-ping rounded-full bg-[#0f766e]" />
                 Streaming live
               </span>
             )}
           </div>
 
           {feed.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-slate-800 p-8 text-center text-xs text-slate-400">
-              Press <strong>Start Replay</strong> to watch records arrive and cluster in real time.
-            </p>
+            <div className="p-10 text-center">
+              <p className="text-sm font-medium text-[#0f1d2c]">Waiting to stream records</p>
+              <p className="mt-1 text-xs text-[#526375]">
+                Choose <strong>Start replay</strong> above to watch chronological questions arrive and cluster.
+              </p>
+            </div>
           ) : (
-            <div className="max-h-[460px] space-y-2 overflow-y-auto pr-1">
+            <div className="max-h-[500px] divide-y divide-[#edf1f6] overflow-y-auto">
               {feed.map((entry) => {
                 const lc = entry.assignment.lifecycle;
                 return (
-                  <div
-                    key={`${entry.sequence}-${entry.record.id}`}
-                    className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs"
-                  >
+                  <div key={`${entry.sequence}-${entry.record.id}`} className="px-5 py-3.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-slate-500">#{entry.sequence}</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-[#526375]">#{entry.sequence}</span>
                         <span
-                          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                            DECISION_STYLE[entry.assignment.decision] ?? "border-slate-700 text-slate-300"
+                          className={`rounded border px-2 py-0.5 font-mono text-[11px] font-medium ${
+                            DECISION_STYLE[entry.assignment.decision] ??
+                            "border-[#d6dfe8] bg-[#f4f6f9] text-[#334455]"
                           }`}
                         >
                           {entry.assignment.decision}
                         </span>
-                        <span className="font-mono text-slate-400">
-                          sim={entry.assignment.top_similarity.toFixed(3)}
+                        <span className="font-mono text-[#334455]">
+                          cos={entry.assignment.top_similarity.toFixed(3)}
                         </span>
                       </div>
                       <Link
                         href={`/clusters/${encodeURIComponent(entry.assignment.cluster_id)}`}
-                        className="inline-flex items-center gap-1 font-mono text-emerald-300 hover:underline"
+                        className="font-mono font-medium text-[#1e40af] hover:underline"
                       >
                         {entry.assignment.cluster_id}
-                        <ArrowRight className="h-3 w-3" />
                       </Link>
                     </div>
-                    <p className="mt-1.5 text-sm font-medium text-slate-100">{entry.record.title}</p>
+                    <p className="mt-1.5 text-sm font-medium text-[#0f1d2c]">{entry.record.title}</p>
                     {entry.assignment.llm_explanation && (
-                      <p className="mt-1 text-violet-300">LLM: {entry.assignment.llm_explanation}</p>
+                      <p className="mt-1 rounded border-l-2 border-l-[#1e40af] bg-[#eff4ff]/50 px-2.5 py-1 text-[#334455]">
+                        LLM rationale: {entry.assignment.llm_explanation}
+                      </p>
                     )}
                     {lc?.merged_into_cluster_id && (
-                      <p className="mt-1 font-medium text-sky-300">
-                        Lifecycle Merge: {lc.retired_merged_cluster_id} → {lc.merged_into_cluster_id}
+                      <p className="mt-1 font-medium text-[#0f766e]">
+                        Lifecycle merge: {lc.retired_merged_cluster_id} into {lc.merged_into_cluster_id}
                       </p>
                     )}
                     {lc?.split_origin_cluster_id && (
-                      <p className="mt-1 font-medium text-amber-300">
-                        Lifecycle Split: {lc.split_origin_cluster_id} → {lc.split_child_ids?.join(" & ")}
+                      <p className="mt-1 font-medium text-[#b45309]">
+                        Lifecycle split: {lc.split_origin_cluster_id} into {lc.split_child_ids?.join(" and ")}
                       </p>
                     )}
                     {lc?.emerging_flagged_cluster_id && (
-                      <p className="mt-1 font-medium text-rose-300">
-                        Emerging Spike Flagged on {lc.emerging_flagged_cluster_id}
+                      <p className="mt-1 font-medium text-[#b91c1c]">
+                        Emerging spike flagged on {lc.emerging_flagged_cluster_id}
                       </p>
                     )}
                   </div>
@@ -317,63 +336,74 @@ export default function LiveReplayPage() {
           )}
         </section>
 
-        {/* Custom Question Ingestion */}
-        <section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
-          <div>
-            <h2 className="text-base font-semibold">Test Custom Question</h2>
-            <p className="text-xs text-slate-400">
-              Submit any new question to test live embedding + incremental assignment.
+        {/* Custom Question Probe */}
+        <section className="h-fit overflow-hidden rounded border border-[#d6dfe8] bg-white">
+          <div className="border-b border-[#d6dfe8] bg-[#f4f6f9] px-5 py-3.5">
+            <h2 className="font-display text-base font-semibold text-[#0f1d2c]">Probe Custom Record</h2>
+            <p className="text-xs text-[#526375]">
+              Test live ONNX embedding and incremental assignment.
             </p>
           </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (customTitle.trim()) ingestMutation.mutate();
-            }}
-            className="space-y-3"
-          >
-            <input
-              type="text"
-              required
-              value={customTitle}
-              onChange={(e) => setCustomTitle(e.target.value)}
-              placeholder="e.g., How do I choose between composition and inheritance?"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
-            />
-            <textarea
-              rows={4}
-              value={customBody}
-              onChange={(e) => setCustomBody(e.target.value)}
-              placeholder="Optional question body..."
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={ingestMutation.isPending || !customTitle.trim()}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+          <div className="space-y-4 p-5">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (customTitle.trim()) ingestMutation.mutate();
+              }}
+              className="space-y-3"
             >
-              <Send className="h-3.5 w-3.5" />
-              {ingestMutation.isPending ? "Embedding & Clustering..." : "Ingest Record"}
-            </button>
-          </form>
+              <label className="block space-y-1 text-xs font-medium text-[#334455]">
+                <span>Record title</span>
+                <input
+                  type="text"
+                  required
+                  value={customTitle}
+                  onChange={(e) => setCustomTitle(e.target.value)}
+                  placeholder="How do I choose between composition and inheritance?"
+                  className="w-full rounded border border-[#d6dfe8] bg-[#f4f6f9] px-3 py-2 text-xs text-[#0f1d2c] placeholder:text-[#526375] focus:border-[#1e40af] focus:bg-white focus:outline-none"
+                />
+              </label>
 
-          {ingestMutation.isError && <ErrorBanner title="Ingestion failed" error={ingestMutation.error} />}
-          {ingestMutation.data && (
-            <div className="space-y-1.5 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3 text-xs">
-              <p className="font-semibold text-emerald-300">Decision: {ingestMutation.data.decision}</p>
-              <p className="font-mono text-slate-300">
-                Top cosine similarity: {ingestMutation.data.top_similarity.toFixed(4)}
-              </p>
-              <Link
-                href={`/clusters/${encodeURIComponent(ingestMutation.data.cluster_id)}`}
-                className="inline-flex items-center gap-1 font-mono text-sky-300 hover:underline"
+              <label className="block space-y-1 text-xs font-medium text-[#334455]">
+                <span>Optional context body</span>
+                <textarea
+                  rows={4}
+                  value={customBody}
+                  onChange={(e) => setCustomBody(e.target.value)}
+                  placeholder="Provide additional technical context..."
+                  className="w-full rounded border border-[#d6dfe8] bg-[#f4f6f9] px-3 py-2 text-xs text-[#0f1d2c] placeholder:text-[#526375] focus:border-[#1e40af] focus:bg-white focus:outline-none"
+                />
+              </label>
+
+              <button
+                type="submit"
+                disabled={ingestMutation.isPending || !customTitle.trim()}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded bg-[#0f1d2c] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1e293b] disabled:opacity-50"
               >
-                Inspect cluster {ingestMutation.data.cluster_id}
-                <ArrowRight className="h-3 w-3" />
-              </Link>
-            </div>
-          )}
+                <Send className="h-3.5 w-3.5" />
+                {ingestMutation.isPending ? "Embedding and clustering..." : "Ingest record"}
+              </button>
+            </form>
+
+            {ingestMutation.isError && <ErrorBanner title="Ingestion failed" error={ingestMutation.error} />}
+            {ingestMutation.data && (
+              <div className="space-y-1.5 rounded border border-[#0f766e]/30 bg-[#ecfdf8] p-3.5 text-xs">
+                <p className="font-semibold text-[#0f766e]">
+                  Decision: {ingestMutation.data.decision}
+                </p>
+                <p className="font-mono text-[#0f1d2c]">
+                  Top cosine similarity: {ingestMutation.data.top_similarity.toFixed(4)}
+                </p>
+                <Link
+                  href={`/clusters/${encodeURIComponent(ingestMutation.data.cluster_id)}`}
+                  className="inline-block font-mono font-medium text-[#1e40af] hover:underline"
+                >
+                  Inspect cluster {ingestMutation.data.cluster_id}
+                </Link>
+              </div>
+            )}
+          </div>
         </section>
       </div>
     </div>

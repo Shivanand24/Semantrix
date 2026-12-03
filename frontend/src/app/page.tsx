@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ChevronLeft, ChevronRight, PlayCircle, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, PlayCircle, Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -9,10 +9,16 @@ import { ErrorBanner, LoadingCard } from "@/components/QueryState";
 import { fetchClusters, fetchStats } from "@/lib/api";
 
 const STATUS_BADGE: Record<string, string> = {
-  active: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
-  merged: "border-sky-500/30 bg-sky-500/10 text-sky-300",
-  split: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+  active: "border-[#0f766e]/30 bg-[#ecfdf8] text-[#0f766e]",
+  merged: "border-[#1e40af]/30 bg-[#eff4ff] text-[#1e40af]",
+  split: "border-[#b45309]/30 bg-[#fffbeb] text-[#b45309]",
 };
+
+function confidenceBarColor(confidence: number): string {
+  if (confidence >= 0.7) return "bg-[#0f766e]";
+  if (confidence >= 0.45) return "bg-[#1e40af]";
+  return "bg-[#b45309]";
+}
 
 export default function ClusterBrowserPage() {
   const [page, setPage] = useState(1);
@@ -41,66 +47,86 @@ export default function ClusterBrowserPage() {
       }),
   });
 
+  const hasFilters = Boolean(search.trim()) || status !== "active" || minSize !== 1;
+
   return (
     <div className="space-y-6">
+      {/* Masthead Title Row */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Cluster Browser</h1>
-          <p className="text-sm text-slate-400">
-            Inspect live semantic clusters, confidence scores, and decision evidence.
+        <div className="max-w-2xl space-y-1">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#0f1d2c]">
+            Cluster Registry
+          </h1>
+          <p className="text-sm leading-relaxed text-[#526375]">
+            Browse evolving semantic clusters, verify medoid cohesion scores, and audit assignment evidence.
           </p>
         </div>
         <Link
           href="/replay"
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-medium text-slate-950 hover:bg-emerald-400"
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded bg-[#1e40af] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1e3a8a]"
         >
           <PlayCircle className="h-4 w-4" />
-          Open Live Replay Demo
+          Open live replay
         </Link>
       </div>
 
-      {/* KPI Strip */}
+      {/* Unified Telemetry Ledger Strip */}
       {statsQuery.isLoading ? (
         <LoadingCard label="Loading system metrics..." />
       ) : statsQuery.isError ? (
-        <ErrorBanner title="Failed to load system stats" error={statsQuery.error} onRetry={() => statsQuery.refetch()} />
+        <ErrorBanner
+          title="Could not load system metrics"
+          error={statsQuery.error}
+          onRetry={() => statsQuery.refetch()}
+        />
       ) : (
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-            <p className="text-xs text-slate-400">Active Clusters</p>
-            <p className="mt-1 text-2xl font-semibold text-emerald-300">{statsQuery.data?.active_clusters ?? 0}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              {statsQuery.data?.merged_clusters ?? 0} merged · {statsQuery.data?.split_clusters ?? 0} split
+        <section
+          aria-label="System summary metrics"
+          className="grid grid-cols-2 divide-y divide-[#d6dfe8] rounded border border-[#d6dfe8] bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0"
+        >
+          <div className="p-4 sm:px-5">
+            <p className="text-xs font-medium text-[#526375]">Active clusters</p>
+            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#0f766e]">
+              {statsQuery.data?.active_clusters ?? 0}
+            </p>
+            <p className="mt-1 text-xs text-[#526375]">
+              {statsQuery.data?.merged_clusters ?? 0} merged, {statsQuery.data?.split_clusters ?? 0} split
             </p>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-            <p className="text-xs text-slate-400">Ingested Records</p>
-            <p className="mt-1 text-2xl font-semibold">{statsQuery.data?.total_records ?? 0}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
+          <div className="p-4 sm:px-5">
+            <p className="text-xs font-medium text-[#526375]">Ingested records</p>
+            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#0f1d2c]">
+              {statsQuery.data?.total_records ?? 0}
+            </p>
+            <p className="mt-1 text-xs text-[#526375]">
               {statsQuery.data?.emerging_events_count ?? 0} emerging spikes
             </p>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-            <p className="text-xs text-slate-400">Avg Confidence</p>
-            <p className="mt-1 text-2xl font-semibold text-sky-300">
+          <div className="p-4 sm:px-5">
+            <p className="text-xs font-medium text-[#526375]">Mean confidence</p>
+            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#1e40af]">
               {((statsQuery.data?.avg_cluster_confidence ?? 0) * 100).toFixed(1)}%
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">0.6·sim + 0.4·agreement</p>
+            <p className="mt-1 font-mono text-[11px] text-[#526375]">0.6 sim + 0.4 agreement</p>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-            <p className="text-xs text-slate-400">LLM Calls ({statsQuery.data?.llm_provider})</p>
-            <p className="mt-1 text-2xl font-semibold text-violet-300">{statsQuery.data?.llm_total_calls ?? 0}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
+          <div className="p-4 sm:px-5">
+            <p className="text-xs font-medium text-[#526375]">
+              LLM adjudications ({statsQuery.data?.llm_provider ?? "none"})
+            </p>
+            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#b45309]">
+              {statsQuery.data?.llm_total_calls ?? 0}
+            </p>
+            <p className="mt-1 font-mono text-[11px] text-[#526375]">
               ${(statsQuery.data?.llm_total_estimated_cost_usd ?? 0).toFixed(4)} est. spend
             </p>
           </div>
         </section>
       )}
 
-      {/* Filters */}
-      <section className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-4 sm:flex-row sm:items-center">
+      {/* Search & Filter Toolbar */}
+      <section className="flex flex-col gap-3 rounded border border-[#d6dfe8] bg-white p-3.5 sm:flex-row sm:items-center">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#526375]" />
           <input
             type="search"
             value={search}
@@ -108,13 +134,13 @@ export default function ClusterBrowserPage() {
               setSearch(e.target.value);
               setPage(1);
             }}
-            placeholder="Search cluster labels..."
+            placeholder="Search cluster labels or topics..."
             aria-label="Search cluster labels"
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+            className="w-full rounded border border-[#d6dfe8] bg-[#f4f6f9] py-2 pl-9 pr-3 text-sm text-[#0f1d2c] placeholder:text-[#526375] focus:border-[#1e40af] focus:bg-white focus:outline-none"
           />
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Filter by status"
             value={status}
@@ -122,12 +148,12 @@ export default function ClusterBrowserPage() {
               setStatus(e.target.value);
               setPage(1);
             }}
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200"
+            className="rounded border border-[#d6dfe8] bg-[#f4f6f9] px-3 py-2 text-xs font-medium text-[#0f1d2c] focus:border-[#1e40af] focus:bg-white focus:outline-none"
           >
-            <option value="active">Active</option>
-            <option value="merged">Merged</option>
-            <option value="split">Split</option>
-            <option value="all">All Statuses</option>
+            <option value="active">Status: Active</option>
+            <option value="merged">Status: Merged</option>
+            <option value="split">Status: Split</option>
+            <option value="all">Status: All</option>
           </select>
 
           <select
@@ -137,7 +163,7 @@ export default function ClusterBrowserPage() {
               setMinSize(Number(e.target.value));
               setPage(1);
             }}
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200"
+            className="rounded border border-[#d6dfe8] bg-[#f4f6f9] px-3 py-2 text-xs font-medium text-[#0f1d2c] focus:border-[#1e40af] focus:bg-white focus:outline-none"
           >
             <option value={1}>Size ≥ 1</option>
             <option value={2}>Size ≥ 2</option>
@@ -151,97 +177,146 @@ export default function ClusterBrowserPage() {
               setSortBy(e.target.value);
               setPage(1);
             }}
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200"
+            className="rounded border border-[#d6dfe8] bg-[#f4f6f9] px-3 py-2 text-xs font-medium text-[#0f1d2c] focus:border-[#1e40af] focus:bg-white focus:outline-none"
           >
-            <option value="size">Sort: Size</option>
-            <option value="confidence">Sort: Confidence</option>
-            <option value="updated_at">Sort: Last Updated</option>
+            <option value="size">Sort: Largest first</option>
+            <option value="confidence">Sort: Highest confidence</option>
+            <option value="updated_at">Sort: Recently updated</option>
           </select>
         </div>
       </section>
 
-      {/* Cluster List */}
+      {/* Cluster Ledger */}
       {clustersQuery.isLoading ? (
         <LoadingCard label="Fetching clusters from SQLite..." />
       ) : clustersQuery.isError ? (
-        <ErrorBanner title="Could not load clusters" error={clustersQuery.error} onRetry={() => clustersQuery.refetch()} />
+        <ErrorBanner
+          title="Could not load cluster registry"
+          error={clustersQuery.error}
+          onRetry={() => clustersQuery.refetch()}
+        />
       ) : (clustersQuery.data?.items.length ?? 0) === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/40 p-10 text-center">
-          <p className="text-sm font-medium text-slate-200">No clusters match the current filters.</p>
-          <p className="mt-1 text-xs text-slate-400">
-            Start a live chronological replay or ingest custom questions on the Live Replay page.
+        <div className="rounded border border-dashed border-[#b4c2d0] bg-white p-10 text-center">
+          <p className="font-display text-lg font-semibold text-[#0f1d2c]">
+            No clusters match the current filters
           </p>
-          <Link
-            href="/replay"
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
-          >
-            Go to Live Replay
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
+          <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#526375]">
+            Adjust the search or status filters, or start a chronological replay to stream records into the cluster store.
+          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setStatus("active");
+                  setMinSize(1);
+                  setPage(1);
+                }}
+                className="rounded border border-[#d6dfe8] bg-[#f4f6f9] px-4 py-2 text-xs font-medium text-[#0f1d2c] hover:bg-[#edf1f6]"
+              >
+                Reset filters
+              </button>
+            )}
+            <Link
+              href="/replay"
+              className="inline-flex items-center gap-1.5 rounded bg-[#1e40af] px-4 py-2 text-xs font-medium text-white hover:bg-[#1e3a8a]"
+            >
+              Open live replay
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="space-y-3">
-          {clustersQuery.data?.items.map((cluster) => (
-            <Link
-              key={cluster.id}
-              href={`/clusters/${encodeURIComponent(cluster.id)}`}
-              className="block rounded-xl border border-slate-800 bg-slate-900/70 p-4 transition-colors hover:border-emerald-500/50 hover:bg-slate-900"
-            >
-              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                        STATUS_BADGE[cluster.status] ?? "border-slate-700 bg-slate-800 text-slate-300"
-                      }`}
-                    >
-                      {cluster.status}
-                    </span>
-                    <span className="font-mono text-xs text-slate-500">{cluster.id}</span>
-                  </div>
-                  <h2 className="truncate text-base font-medium text-slate-100">
-                    {cluster.label || "(Unlabeled cluster)"}
-                  </h2>
-                  {cluster.summary && <p className="line-clamp-1 text-xs text-slate-400">{cluster.summary}</p>}
-                </div>
+          <div className="overflow-hidden rounded border border-[#d6dfe8] bg-white">
+            <div className="hidden grid-cols-12 border-b border-[#d6dfe8] bg-[#f4f6f9] px-5 py-2.5 text-xs font-medium text-[#526375] sm:grid">
+              <div className="col-span-7">Cluster label &amp; summary</div>
+              <div className="col-span-2 text-center">Status</div>
+              <div className="col-span-1 text-right">Size</div>
+              <div className="col-span-2 text-right">Confidence</div>
+            </div>
 
-                <div className="flex shrink-0 items-center gap-4 text-xs sm:text-right">
-                  <div>
-                    <p className="text-slate-400">Size</p>
-                    <p className="font-mono text-sm font-semibold text-slate-100">{cluster.size}</p>
-                  </div>
-                  <div>
-                    <p className="text-slate-400">Confidence</p>
-                    <p className="font-mono text-sm font-semibold text-emerald-300">
-                      {(cluster.confidence * 100).toFixed(0)}%
-                    </p>
-                  </div>
-                  <ArrowRight className="h-4 w-4 text-slate-500" />
-                </div>
-              </div>
-            </Link>
-          ))}
+            <div className="divide-y divide-[#edf1f6]">
+              {clustersQuery.data?.items.map((cluster) => {
+                const pct = Math.round(cluster.confidence * 100);
+                return (
+                  <Link
+                    key={cluster.id}
+                    href={`/clusters/${encodeURIComponent(cluster.id)}`}
+                    className="group grid grid-cols-1 gap-3 border-l-2 border-l-transparent px-4 py-4 transition-colors hover:border-l-[#1e40af] hover:bg-[#f9fbfd] sm:grid-cols-12 sm:items-center sm:px-5"
+                  >
+                    <div className="min-w-0 space-y-1 sm:col-span-7">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-[11px] text-[#526375]">{cluster.id}</span>
+                      </div>
+                      <h2 className="truncate text-[15px] font-semibold text-[#0f1d2c] group-hover:text-[#1e40af]">
+                        {cluster.label || "(Unlabeled cluster)"}
+                      </h2>
+                      {cluster.summary && (
+                        <p className="line-clamp-1 max-w-[68ch] text-xs leading-relaxed text-[#526375]">
+                          {cluster.summary}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center sm:col-span-2 sm:justify-center">
+                      <span
+                        className={`rounded border px-2 py-0.5 text-[11px] font-medium capitalize ${
+                          STATUS_BADGE[cluster.status] ?? "border-[#d6dfe8] bg-[#f4f6f9] text-[#334455]"
+                        }`}
+                      >
+                        {cluster.status}
+                      </span>
+                    </div>
+
+                    <div className="flex items-baseline justify-between sm:col-span-1 sm:block sm:text-right">
+                      <span className="text-xs text-[#526375] sm:hidden">Size</span>
+                      <span className="font-mono text-sm font-semibold tabular-nums text-[#0f1d2c]">
+                        {cluster.size}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 sm:col-span-2 sm:flex-col sm:items-end sm:gap-1">
+                      <span className="text-xs text-[#526375] sm:hidden">Confidence</span>
+                      <div className="flex items-center gap-2.5 sm:w-full sm:justify-end">
+                        <div className="h-1.5 w-20 overflow-hidden rounded-full bg-[#edf1f6]">
+                          <div
+                            className={`h-full rounded-full ${confidenceBarColor(cluster.confidence)}`}
+                            style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                          />
+                        </div>
+                        <span className="w-10 text-right font-mono text-xs font-semibold tabular-nums text-[#0f1d2c]">
+                          {pct}%
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Pagination */}
-          <div className="flex items-center justify-between pt-2 text-xs text-slate-400">
-            <span>
-              Page {clustersQuery.data?.page} · Showing {clustersQuery.data?.items.length} of {clustersQuery.data?.total} clusters
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-[#526375]">
+            <span className="tabular-nums">
+              Page {clustersQuery.data?.page} — showing {clustersQuery.data?.items.length} of{" "}
+              {clustersQuery.data?.total} clusters
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded border border-[#d6dfe8] bg-white px-3 py-1.5 font-medium text-[#0f1d2c] transition-colors hover:bg-[#edf1f6] disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
-                Prev
+                Previous
               </button>
               <button
                 type="button"
                 disabled={!clustersQuery.data?.has_next}
                 onClick={() => setPage((p) => p + 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded border border-[#d6dfe8] bg-white px-3 py-1.5 font-medium text-[#0f1d2c] transition-colors hover:bg-[#edf1f6] disabled:opacity-40"
               >
                 Next
                 <ChevronRight className="h-3.5 w-3.5" />

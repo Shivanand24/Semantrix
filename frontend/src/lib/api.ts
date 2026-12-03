@@ -138,6 +138,38 @@ export interface EventFeedResponse {
   total: number;
 }
 
+export interface ClusterMapPoint {
+  record_id: string;
+  title: string;
+  cluster_id: string;
+  cluster_label: string | null;
+  cluster_size: number;
+  cluster_status: string;
+  is_medoid: boolean;
+  assignment_method: string | null;
+  similarity_score: number | null;
+  x: number;
+  y: number;
+}
+
+export interface ClusterMapCluster {
+  cluster_id: string;
+  label: string | null;
+  size: number;
+  confidence: number;
+  status: string;
+  center_x: number;
+  center_y: number;
+  radius: number;
+}
+
+export interface ClusterMapResponse {
+  method: string;
+  total_points: number;
+  points: ClusterMapPoint[];
+  clusters: ClusterMapCluster[];
+}
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -274,4 +306,9 @@ export function resetDemoState() {
     "/api/v1/replay/reset",
     { method: "POST" }
   );
+}
+
+export function fetchClusterMap(method: "tsne" | "pca" = "tsne", limit = 300) {
+  const qs = new URLSearchParams({ method, limit: String(limit) });
+  return apiFetch<ClusterMapResponse>(`/api/v1/analytics/cluster-map?${qs.toString()}`, undefined, 30000);
 }

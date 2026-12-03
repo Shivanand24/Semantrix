@@ -183,3 +183,35 @@ class ResetDemoResponse(BaseModel):
     status: str
     cleared_records: int
     cleared_clusters: int
+
+
+class ClusterMapPointOut(BaseModel):
+    record_id: str
+    title: str
+    cluster_id: str
+    cluster_label: str | None = None
+    cluster_size: int
+    cluster_status: str
+    is_medoid: bool = False
+    assignment_method: str | None = None
+    similarity_score: float | None = None
+    x: float
+    y: float
+
+
+class ClusterMapClusterOut(BaseModel):
+    cluster_id: str
+    label: str | None = None
+    size: int
+    confidence: float
+    status: str
+    center_x: float
+    center_y: float
+    radius: float
+
+
+class ClusterMapResponse(BaseModel):
+    method: str
+    total_points: int
+    points: list[ClusterMapPointOut]
+    clusters: list[ClusterMapClusterOut]

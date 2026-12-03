@@ -18,6 +18,9 @@ from app.schemas import (
     ClusterDetailResponse,
     ClusterEventOut,
     ClusterListResponse,
+    ClusterMapClusterOut,
+    ClusterMapPointOut,
+    ClusterMapResponse,
     ClusterSummaryOut,
     EventFeedResponse,
     IngestRecordRequest,
@@ -443,6 +446,154 @@ def get_stats(request: Request) -> SystemStatsResponse:
     return _compute_stats_sync(request.app.state)
 
 
+def _project_vectors_to_2d(vectors: np.ndarray, method: Literal["tsne", "pca"]) -> np.ndarray:
+    """Project high-dimensional embeddings to normalized [8, 92] 2D coordinates."""
+    n = vectors.shape[0]
+    if n == 0:
+        return np.zeros((0, 2), dtype=np.float32)
+    if n == 1:
+        return np.array([[50.0, 50.0]], dtype=np.float32)
+
+    coords: np.ndarray | None = None
+    if method == "tsne" and n >= 4:
+        try:
+            from sklearn.manifold import TSNE
+
+            perplexity = float(min(12.0, max(2.0, (n - 1) / 3.0)))
+            tsne = TSNE(
+                n_components=2,
+                metric="cosine",
+                perplexity=perplexity,
+                init="pca",
+                learning_rate="auto",
+                random_state=42,
+                max_iter=500,
+            )
+            coords = tsne.fit_transform(vectors.astype(np.float32))
+        except Exception:
+            coords = None
+
+    if coords is None:
+        centered = vectors.astype(np.float32) - np.mean(vectors, axis=0, keepdims=True)
+        _, _, vt = np.linalg.svd(centered, full_matrices=False)
+        if vt.shape[0] >= 2:
+            coords = centered @ vt[:2].T
+        else:
+            coords = np.column_stack([centered @ vt[0], np.zeros(n, dtype=np.float32)])
+
+    # Normalize each axis into [8, 92] so edge points never clip inside SVG viewport
+    out = np.empty((n, 2), dtype=np.float32)
+    for axis in (0, 1):
+        col = coords[:, axis]
+        span = float(np.max(col) - np.min(col))
+        if span < 1e-6:
+            out[:, axis] = 50.0
+        else:
+            out[:, axis] = 8.0 + ((col - float(np.min(col))) / span) * 84.0
+    return out
+
+
+def _build_cluster_map_sync(app_state, limit: int, method: Literal["tsne", "pca"]) -> ClusterMapResponse:
+    """Load recent clustered records, resolve embeddings, and compute 2D coordinates."""
+    with app_state.session_factory() as session:
+        rows = session.execute(
+            select(Record, Cluster)
+            .join(Cluster, Record.cluster_id == Cluster.id)
+            .order_by(asc(Record.id))
+            .limit(limit)
+        ).all()
+
+    if not rows:
+        return ClusterMapResponse(method=method, total_points=0, points=[], clusters=[])
+
+    # Resolve vectors from in-memory cache first, batch-embedding only missing texts
+    member_cache = getattr(app_state.clusterer, "_member_vectors", {})
+    missing_indices: list[int] = []
+    missing_texts: list[str] = []
+    vectors_list: list[np.ndarray | None] = []
+
+    for idx, (rec, _cl) in enumerate(rows):
+        cached = member_cache.get(rec.id)
+        if cached is not None:
+            vectors_list.append(np.asarray(cached, dtype=np.float32))
+        else:
+            vectors_list.append(None)
+            missing_indices.append(idx)
+            missing_texts.append(rec.clean_text)
+
+    if missing_texts:
+        computed = app_state.embedder.embed_texts(missing_texts, batch_size=64)
+        for pos, vec in zip(missing_indices, computed):
+            vectors_list[pos] = np.asarray(vec, dtype=np.float32)
+            rec_id = rows[pos][0].id
+            member_cache[rec_id] = vectors_list[pos]
+
+    matrix = np.vstack([v for v in vectors_list if v is not None])
+    coords = _project_vectors_to_2d(matrix, method=method)
+
+    points: list[ClusterMapPointOut] = []
+    grouped_coords: dict[str, list[tuple[float, float]]] = {}
+    cluster_meta: dict[str, Cluster] = {}
+
+    for (rec, cl), (px, py) in zip(rows, coords):
+        x_val = round(float(px), 2)
+        y_val = round(float(py), 2)
+        points.append(
+            ClusterMapPointOut(
+                record_id=rec.id,
+                title=rec.title,
+                cluster_id=cl.id,
+                cluster_label=cl.label,
+                cluster_size=cl.size,
+                cluster_status=cl.status,
+                is_medoid=(cl.medoid_record_id == rec.id),
+                assignment_method=rec.assignment_method,
+                similarity_score=rec.similarity_score,
+                x=x_val,
+                y=y_val,
+            )
+        )
+        grouped_coords.setdefault(cl.id, []).append((x_val, y_val))
+        cluster_meta[cl.id] = cl
+
+    clusters_out: list[ClusterMapClusterOut] = []
+    for cid, pts in grouped_coords.items():
+        cl = cluster_meta[cid]
+        cx = sum(p[0] for p in pts) / len(pts)
+        cy = sum(p[1] for p in pts) / len(pts)
+        max_dist = max((((p[0] - cx) ** 2 + (p[1] - cy) ** 2) ** 0.5 for p in pts), default=0.0)
+        clusters_out.append(
+            ClusterMapClusterOut(
+                cluster_id=cid,
+                label=cl.label,
+                size=cl.size,
+                confidence=cl.confidence,
+                status=cl.status,
+                center_x=round(cx, 2),
+                center_y=round(cy, 2),
+                radius=round(max_dist + 2.8, 2),
+            )
+        )
+
+    clusters_out.sort(key=lambda c: (-c.size, c.cluster_id))
+    return ClusterMapResponse(
+        method=method,
+        total_points=len(points),
+        points=points,
+        clusters=clusters_out,
+    )
+
+
+@router.get("/analytics/cluster-map", response_model=ClusterMapResponse)
+async def get_cluster_map(
+    request: Request,
+    limit: int = Query(default=300, ge=1, le=500),
+    method: Literal["tsne", "pca"] = Query(default="tsne"),
+) -> ClusterMapResponse:
+    """Return 2D projected coordinates for ingested records and their assigned clusters."""
+    return await asyncio.to_thread(_build_cluster_map_sync, request.app.state, limit, method)
+
+
 def _reset_state_sync(app_state) -> tuple[int, int]:
     """Clear SQLite tables and reset the centroid index for fresh replay demos."""
     with app_state.ingest_lock:
@@ -484,13 +635,13 @@ def _load_replay_stream_items(app_state, offset: int, limit: int) -> list[tuple[
     if not dataset_path.exists():
         raise HTTPException(status_code=404, detail=f"Replay dataset not found at {dataset_path}")
 
-    cache_path = Path(settings.embeddings_cache_path)
-    if not cache_path.is_absolute():
-        cache_path = (Path(__file__).resolve().parents[1] / cache_path).resolve()
-
     cached_vectors: np.ndarray | None = None
-    if cache_path.exists():
-        cached_vectors = np.load(cache_path, allow_pickle=False)["vectors"]
+    if settings.embeddings_cache_path.strip():
+        cache_path = Path(settings.embeddings_cache_path)
+        if not cache_path.is_absolute():
+            cache_path = (Path(__file__).resolve().parents[1] / cache_path).resolve()
+        if cache_path.is_file():
+            cached_vectors = np.load(cache_path, allow_pickle=False)["vectors"]
 
     items: list[tuple[dict, np.ndarray | None]] = []
     with dataset_path.open("r", encoding="utf-8") as fh:

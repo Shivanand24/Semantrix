@@ -1,1 +1,78 @@
 @import "tailwindcss";
+
+:root {
+  --bg-canvas: #f4f6f9;
+  --surface-paper: #ffffff;
+  --surface-subtle: #edf1f6;
+  --border-hairline: #d6dfe8;
+  --border-strong: #b4c2d0;
+
+  --ink-primary: #0f1d2c;
+  --ink-secondary: #334455;
+  --ink-muted: #526375;
+
+  --accent-vector: #1e40af;
+  --accent-vector-soft: #eff4ff;
+  --band-high: #0f766e;
+  --band-high-soft: #ecfdf8;
+  --band-ambiguous: #b45309;
+  --band-ambiguous-soft: #fffbeb;
+  --band-alert: #b91c1c;
+  --band-alert-soft: #fef2f2;
+
+  --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-vector);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle drafting grid texture strictly confined to header/stage accents */
+.drafting-rule-bg {
+  background-image: linear-gradient(to right, rgba(15, 29, 44, 0.035) 1px, transparent 1px);
+  background-size: 24px 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
