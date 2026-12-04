@@ -39,7 +39,7 @@ function seededUnit(seed: number): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-function PlotGridFrame({ showYAxisLabel }: { showYAxisLabel?: boolean }) {
+function PlotGridFrame({ yAxisLabel }: { yAxisLabel?: string }) {
   const ticks = [1, 2, 3, 4, 5, 6, 7, 8];
   const plotLeft = 10;
   const plotTop = 6;
@@ -110,16 +110,16 @@ function PlotGridFrame({ showYAxisLabel }: { showYAxisLabel?: boolean }) {
         strokeWidth={0.45}
       />
 
-      {showYAxisLabel && (
+      {yAxisLabel && (
         <text
           x={2.8}
           y={plotTop + plotSize / 2}
-          fontSize={2.6}
+          fontSize={2.45}
           fill="#1e293b"
           textAnchor="middle"
           transform={`rotate(-90 2.8 ${plotTop + plotSize / 2})`}
         >
-          Semantic Axis 2
+          {yAxisLabel}
         </text>
       )}
     </g>
@@ -382,7 +382,7 @@ export function ClusterScatterMap({
                     role="img"
                     aria-label="Unlabeled data scatter plot before clustering"
                   >
-                    <PlotGridFrame showYAxisLabel />
+                    <PlotGridFrame yAxisLabel="Axis 2: Raw Spread (Y)" />
 
                     {positionedPoints.map((pt) => {
                       const isActive = activePoint?.record_id === pt.record_id;
@@ -412,6 +412,9 @@ export function ClusterScatterMap({
                     })}
                   </svg>
                 </div>
+                <p className="mt-1 text-center text-xs text-[#334155]">
+                  Axis 1: Raw Arrival Spread (X)
+                </p>
               </div>
 
               {/* RIGHT: Clustered data (simple colored dots grouped into separated clusters) */}
@@ -425,7 +428,7 @@ export function ClusterScatterMap({
                     role="img"
                     aria-label="Clustered data scatter plot with separated groups of simple dots"
                   >
-                    <PlotGridFrame />
+                    <PlotGridFrame yAxisLabel="Axis 2: Semantic Space (Y)" />
 
                     {positionedPoints.map((pt) => {
                       const style = clusterColorMap.get(pt.cluster_id) ?? {
@@ -458,10 +461,31 @@ export function ClusterScatterMap({
                     })}
                   </svg>
                 </div>
+                <p className="mt-1 text-center text-xs text-[#334155]">
+                  Axis 1: Semantic Space (X — {method === "tsne" ? "t-SNE" : "PCA"})
+                </p>
               </div>
             </div>
 
-            <p className="mt-1 text-center text-xs text-[#334155]">Semantic Axis 1</p>
+            {/* Axis 1 & Axis 2 Explanation Guide */}
+            <div className="mt-5 grid grid-cols-1 gap-3 rounded border border-[#d6dfe8] bg-[#f4f6f9] p-4 text-xs md:grid-cols-2">
+              <div className="space-y-1">
+                <p className="font-semibold text-[#0f1d2c]">
+                  Unlabeled Data — Axis 1 &amp; Axis 2
+                </p>
+                <p className="leading-relaxed text-[#334455]">
+                  <strong>Axis 1 (X)</strong> and <strong>Axis 2 (Y)</strong> denote an arbitrary, unorganized 2D spread (scale 1–8) of incoming requests before clustering. Dots of similar meaning sit mixed together with no topic separation.
+                </p>
+              </div>
+              <div className="space-y-1">
+                <p className="font-semibold text-[#0f1d2c]">
+                  Clustered Data — Axis 1 &amp; Axis 2
+                </p>
+                <p className="leading-relaxed text-[#334455]">
+                  <strong>Axis 1 (X)</strong> and <strong>Axis 2 (Y)</strong> denote the two compressed semantic dimensions (from 384-d embeddings via {method === "tsne" ? "t-SNE" : "PCA"} ordering, spaced by cluster). Distance along either axis separates distinct topics while pulling matching requests into one colored cluster.
+                </p>
+              </div>
+            </div>
           </div>
 
           {/* Selected / Hovered Dot Readout */}
