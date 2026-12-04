@@ -88,7 +88,7 @@ export default function ClusterDetailPage() {
     );
   }
 
-  const { cluster, members, events, llm_calls, suggested_merges } = detailQuery.data;
+  const { cluster, members, llm_calls, suggested_merges } = detailQuery.data;
   const medoid = members.find((m) => m.id === cluster.medoid_record_id) ?? members[0] ?? null;
   const defaultMember = members.find((m) => m.id !== medoid?.id) ?? members[0] ?? null;
   const activeMember = members.find((m) => m.id === selectedMemberId) ?? defaultMember;
@@ -247,77 +247,47 @@ export default function ClusterDetailPage() {
         </section>
       )}
 
-      {/* Member Records & Lifecycle Audit Ledger */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="overflow-hidden rounded border border-[#d6dfe8] bg-white">
-          <div className="border-b border-[#d6dfe8] bg-[#f4f6f9] px-5 py-3">
-            <h2 className="font-display text-base font-semibold text-[#0f1d2c]">
-              Member records ({members.length})
-            </h2>
-          </div>
-          <div className="divide-y divide-[#edf1f6]">
-            {members.map((m) => {
-              const isSelected = activeMember?.id === m.id;
-              const isMedoid = medoid?.id === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setSelectedMemberId(m.id)}
-                  className={`w-full border-l-3 px-5 py-3.5 text-left transition-colors ${
-                    isSelected
-                      ? "border-l-[#1e40af] bg-[#eff4ff]/50"
-                      : "border-l-transparent hover:bg-[#f9fbfd]"
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-mono text-[#526375]">
-                      {m.id}
-                      {isMedoid && (
-                        <span className="ml-2 rounded border border-[#0f766e]/30 bg-[#ecfdf8] px-1.5 py-0.5 text-[10px] font-medium text-[#0f766e]">
-                          Medoid
-                        </span>
-                      )}
-                    </span>
-                    <span className="font-mono text-[#334455]">
-                      {m.assignment_method} | cos={m.similarity_score !== null ? m.similarity_score.toFixed(3) : "—"}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm font-medium text-[#0f1d2c]">{m.title}</p>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <section className="overflow-hidden rounded border border-[#d6dfe8] bg-white">
-          <div className="border-b border-[#d6dfe8] bg-[#f4f6f9] px-5 py-3">
-            <h2 className="font-display text-base font-semibold text-[#0f1d2c]">
-              Lifecycle event log ({events.length})
-            </h2>
-          </div>
-          <div className="divide-y divide-[#edf1f6]">
-            {events.map((ev) => (
-              <div key={ev.id} className="px-5 py-3.5 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="rounded border border-[#b45309]/30 bg-[#fffbeb] px-2 py-0.5 font-mono text-[11px] font-medium text-[#b45309]">
-                    {ev.event_type}
+      {/* Member Records */}
+      <section className="overflow-hidden rounded border border-[#d6dfe8] bg-white">
+        <div className="border-b border-[#d6dfe8] bg-[#f4f6f9] px-5 py-3">
+          <h2 className="font-display text-base font-semibold text-[#0f1d2c]">
+            Member records ({members.length})
+          </h2>
+        </div>
+        <div className="divide-y divide-[#edf1f6]">
+          {members.map((m) => {
+            const isSelected = activeMember?.id === m.id;
+            const isMedoid = medoid?.id === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setSelectedMemberId(m.id)}
+                className={`w-full border-l-3 px-5 py-3.5 text-left transition-colors ${
+                  isSelected
+                    ? "border-l-[#1e40af] bg-[#eff4ff]/50"
+                    : "border-l-transparent hover:bg-[#f9fbfd]"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-mono text-[#526375]">
+                    {m.id}
+                    {isMedoid && (
+                      <span className="ml-2 rounded border border-[#0f766e]/30 bg-[#ecfdf8] px-1.5 py-0.5 text-[10px] font-medium text-[#0f766e]">
+                        Medoid
+                      </span>
+                    )}
                   </span>
-                  <span className="font-mono text-[11px] text-[#526375]">
-                    {new Date(ev.created_at).toLocaleString()}
+                  <span className="font-mono text-[#334455]">
+                    {m.assignment_method} | cos={m.similarity_score !== null ? m.similarity_score.toFixed(3) : "—"}
                   </span>
                 </div>
-                <p className="mt-2 leading-relaxed text-[#0f1d2c]">{ev.reason}</p>
-                {ev.evidence && (
-                  <pre className="mt-2 overflow-x-auto rounded border border-[#d6dfe8] bg-[#f4f6f9] p-2.5 font-mono text-[11px] text-[#334455]">
-                    {JSON.stringify(ev.evidence, null, 2)}
-                  </pre>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
+                <p className="mt-1 text-sm font-medium text-[#0f1d2c]">{m.title}</p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

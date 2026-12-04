@@ -170,6 +170,28 @@ export interface ClusterMapResponse {
   clusters: ClusterMapCluster[];
 }
 
+export interface BatchIngestItem {
+  record_id?: string;
+  title: string;
+  body?: string;
+}
+
+export interface BatchClusterGroup {
+  cluster_id: string;
+  label: string | null;
+  summary: string | null;
+  size: number;
+  confidence: number;
+  members: RecordItem[];
+}
+
+export interface BatchIngestResponse {
+  processed: number;
+  total_clusters: number;
+  llm_calls_made: number;
+  clusters: BatchClusterGroup[];
+}
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -311,4 +333,19 @@ export function resetDemoState() {
 export function fetchClusterMap(method: "tsne" | "pca" = "tsne", limit = 300) {
   const qs = new URLSearchParams({ method, limit: String(limit) });
   return apiFetch<ClusterMapResponse>(`/api/v1/analytics/cluster-map?${qs.toString()}`, undefined, 30000);
+}
+
+export function ingestRecordBatch(payload: {
+  items: BatchIngestItem[];
+  reset_before?: boolean;
+  source?: string;
+}) {
+  return apiFetch<BatchIngestResponse>(
+    "/api/v1/records/ingest-batch",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    120000
+  );
 }

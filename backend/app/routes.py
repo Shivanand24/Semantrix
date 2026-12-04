@@ -14,6 +14,9 @@ import numpy as np
 from sqlalchemy import asc, desc, func, select
 
 from app.schemas import (
+    BatchClusterGroupOut,
+    BatchIngestRequest,
+    BatchIngestResponse,
     CandidateOut,
     ClusterDetailResponse,
     ClusterEventOut,
@@ -233,6 +236,86 @@ async def ingest_record(payload: IngestRecordRequest, request: Request) -> Inges
         payload.source,
     )
     return _assignment_to_response(res)
+
+
+def _ingest_batch_sync(
+    app_state,
+    prepared: list[tuple[str, str, str, str, np.ndarray]],
+    source: str,
+) -> BatchIngestResponse:
+    """Ingest pre-embedded batch items sequentially under write lock and return grouped clusters."""
+    llm_calls_made = 0
+    touched_cluster_ids: set[str] = set()
+
+    with app_state.ingest_lock:
+        for rec_id, title, body, clean_text, vec in prepared:
+            res = app_state.clusterer.ingest_record(
+                record_id=rec_id,
+                title=title,
+                body=body,
+                clean_text=clean_text,
+                vector=vec,
+                source_created_at=None,
+                source=source,
+            )
+            touched_cluster_ids.add(res.cluster_id)
+            if res.llm_status is not None or res.llm_decision is not None:
+                llm_calls_made += 1
+
+    with app_state.session_factory() as session:
+        clusters = session.scalars(
+            select(Cluster)
+            .where(Cluster.status == "active")
+            .order_by(desc(Cluster.size), desc(Cluster.confidence), asc(Cluster.id))
+        ).all()
+
+        groups: list[BatchClusterGroupOut] = []
+        for cl in clusters:
+            members = session.scalars(
+                select(Record)
+                .where(Record.cluster_id == cl.id)
+                .order_by(desc(Record.similarity_score), asc(Record.id))
+            ).all()
+            groups.append(
+                BatchClusterGroupOut(
+                    cluster_id=cl.id,
+                    label=cl.label,
+                    summary=cl.summary,
+                    size=cl.size,
+                    confidence=cl.confidence,
+                    members=[_record_to_out(m) for m in members],
+                )
+            )
+
+    return BatchIngestResponse(
+        processed=len(prepared),
+        total_clusters=len(groups),
+        llm_calls_made=llm_calls_made,
+        clusters=groups,
+    )
+
+
+@router.post("/records/ingest-batch", response_model=BatchIngestResponse)
+async def ingest_record_batch(payload: BatchIngestRequest, request: Request) -> BatchIngestResponse:
+    """Batch-embed and cluster user-submitted questions or responses, optionally resetting prior state."""
+    app_state = request.app.state
+    if payload.reset_before:
+        await asyncio.to_thread(_reset_state_sync, app_state)
+
+    clean_texts: list[str] = []
+    meta_rows: list[tuple[str, str, str, str]] = []
+    for idx, item in enumerate(payload.items, start=1):
+        rec_id = item.record_id or f"usr_{idx:03d}_{uuid.uuid4().hex[:6]}"
+        clean_text = f"{item.title}\n\n{item.body}".strip() if item.body.strip() else item.title
+        clean_texts.append(clean_text)
+        meta_rows.append((rec_id, item.title, item.body, clean_text))
+
+    vectors = await asyncio.to_thread(app_state.embedder.embed_texts, clean_texts, 64)
+    prepared = [
+        (rec_id, title, body, clean_text, vectors[i])
+        for i, (rec_id, title, body, clean_text) in enumerate(meta_rows)
+    ]
+    return await asyncio.to_thread(_ingest_batch_sync, app_state, prepared, payload.source)
 
 
 @router.get("/clusters", response_model=ClusterListResponse)

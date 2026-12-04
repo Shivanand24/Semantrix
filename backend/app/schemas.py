@@ -215,3 +215,39 @@ class ClusterMapResponse(BaseModel):
     total_points: int
     points: list[ClusterMapPointOut]
     clusters: list[ClusterMapClusterOut]
+
+
+class BatchIngestItem(BaseModel):
+    record_id: str | None = Field(default=None, max_length=64)
+    title: str = Field(..., min_length=1, max_length=2000)
+    body: str = Field(default="", max_length=20000)
+
+    @field_validator("title")
+    @classmethod
+    def _strip_non_empty_title(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("title must not be blank")
+        return cleaned
+
+
+class BatchIngestRequest(BaseModel):
+    items: list[BatchIngestItem] = Field(..., min_length=1, max_length=500)
+    reset_before: bool = False
+    source: str = Field(default="custom_batch", min_length=1, max_length=64)
+
+
+class BatchClusterGroupOut(BaseModel):
+    cluster_id: str
+    label: str | None = None
+    summary: str | None = None
+    size: int
+    confidence: float
+    members: list[RecordOut]
+
+
+class BatchIngestResponse(BaseModel):
+    processed: int
+    total_clusters: int
+    llm_calls_made: int
+    clusters: list[BatchClusterGroupOut]

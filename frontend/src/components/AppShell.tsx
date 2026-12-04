@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BarChart3, Layers, PlayCircle } from "lucide-react";
+import { BarChart3, FileText, Layers, PlayCircle } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -10,6 +10,7 @@ import { fetchHealth } from "@/lib/api";
 
 const NAV_ITEMS = [
   { href: "/", label: "Clusters", icon: Layers },
+  { href: "/custom", label: "Custom Input", icon: FileText },
   { href: "/replay", label: "Live Replay", icon: PlayCircle },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
 ];
@@ -94,7 +95,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 Backend offline
               </span>
             ) : (
-              <span className="inline-flex items-center gap-2 rounded border border-[#d6dfe8] bg-[#f4f6f9] px-2.5 py-1 text-[#334455]">
+              <span className="inline-flex items-center gap-2 text-[#334455]">
                 <span className="h-2 w-2 rounded-full bg-[#0f766e]" />
                 <span className="font-medium text-[#0f1d2c]">API online</span>
                 <span className="font-mono text-[11px] text-[#526375]">
