@@ -113,16 +113,52 @@ export default function CustomInputPage() {
   const [summarizingId, setSummarizingId] = useState<string | null>(null);
   const [clustersResult, setClustersResult] = useState<BatchClusterGroup[] | null>(null);
   const [lastStats, setLastStats] = useState<{ processed: number; total_clusters: number; llm_calls_made: number } | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
   const parsedItems = useMemo(() => parseEntries(rawInput, splitMode), [rawInput, splitMode]);
 
   const batchMutation = useMutation({
-    mutationFn: () =>
-      ingestRecordBatch({
-        items: parsedItems,
-        reset_before: resetBefore,
-        source: "custom_user_input",
-      }),
+    mutationFn: async () => {
+      const CHUNK_SIZE = 25;
+      const total = parsedItems.length;
+      let totalProcessed = 0;
+      let totalLlmCalls = 0;
+      let latestClusters: BatchClusterGroup[] = [];
+      let latestClusterCount = 0;
+
+      setProgress({ done: 0, total });
+      try {
+        for (let offset = 0; offset < total; offset += CHUNK_SIZE) {
+          const chunk = parsedItems.slice(offset, offset + CHUNK_SIZE);
+          const res = await ingestRecordBatch({
+            items: chunk,
+            reset_before: offset === 0 ? resetBefore : false,
+            source: "custom_user_input",
+          });
+          totalProcessed += res.processed;
+          totalLlmCalls += res.llm_calls_made;
+          latestClusters = res.clusters;
+          latestClusterCount = res.total_clusters;
+
+          setProgress({ done: totalProcessed, total });
+          setClustersResult(latestClusters);
+          setLastStats({
+            processed: totalProcessed,
+            total_clusters: latestClusterCount,
+            llm_calls_made: totalLlmCalls,
+          });
+        }
+      } finally {
+        setProgress(null);
+      }
+
+      return {
+        processed: totalProcessed,
+        total_clusters: latestClusterCount,
+        llm_calls_made: totalLlmCalls,
+        clusters: latestClusters,
+      };
+    },
     onSuccess: (res) => {
       setClustersResult(res.clusters);
       setLastStats({
@@ -272,9 +308,11 @@ export default function CustomInputPage() {
               onClick={() => batchMutation.mutate()}
               className="inline-flex items-center gap-2 rounded bg-[#1e40af] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1e3a8a] disabled:opacity-45"
             >
-              {batchMutation.isPending
-                ? `Clustering ${parsedItems.length} entries...`
-                : `Cluster ${parsedItems.length} ${parsedItems.length === 1 ? "entry" : "entries"}`}
+              {batchMutation.isPending && progress
+                ? `Clustering ${progress.done} / ${progress.total} entries...`
+                : batchMutation.isPending
+                  ? `Clustering ${parsedItems.length} entries...`
+                  : `Cluster ${parsedItems.length} ${parsedItems.length === 1 ? "entry" : "entries"}`}
             </button>
           </div>
 

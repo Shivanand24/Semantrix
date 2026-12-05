@@ -17,6 +17,7 @@ RUN uv export --frozen --no-dev --no-emit-project -o requirements.txt \
 COPY semantrix_core ./semantrix_core
 COPY app ./app
 COPY scripts ./scripts
+COPY demo_data ./demo_data
 
 RUN mkdir -p /app/db /app/.cache/fastembed
 

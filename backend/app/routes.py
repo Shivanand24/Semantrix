@@ -712,17 +712,25 @@ def _load_replay_stream_items(app_state, offset: int, limit: int) -> list[tuple[
         return list(override[offset : offset + limit])
 
     settings = app_state.settings
+    backend_root = Path(__file__).resolve().parents[1]
     dataset_path = Path(settings.working_dataset_path)
     if not dataset_path.is_absolute():
-        dataset_path = (Path(__file__).resolve().parents[1] / dataset_path).resolve()
+        dataset_path = (backend_root / dataset_path).resolve()
+
+    used_fallback_demo = False
     if not dataset_path.exists():
-        raise HTTPException(status_code=404, detail=f"Replay dataset not found at {dataset_path}")
+        bundled_demo = backend_root / "demo_data" / "synthetic_dev_bugs.jsonl"
+        if bundled_demo.is_file():
+            dataset_path = bundled_demo
+            used_fallback_demo = True
+        else:
+            raise HTTPException(status_code=404, detail=f"Replay dataset not found at {dataset_path}")
 
     cached_vectors: np.ndarray | None = None
-    if settings.embeddings_cache_path.strip():
+    if not used_fallback_demo and settings.embeddings_cache_path.strip():
         cache_path = Path(settings.embeddings_cache_path)
         if not cache_path.is_absolute():
-            cache_path = (Path(__file__).resolve().parents[1] / cache_path).resolve()
+            cache_path = (backend_root / cache_path).resolve()
         if cache_path.is_file():
             cached_vectors = np.load(cache_path, allow_pickle=False)["vectors"]
 
